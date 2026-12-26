@@ -107,6 +107,9 @@ details.user{border:1px solid var(--line);border-radius:14px;padding:10px 14px;m
 .pkbar{position:sticky;bottom:10px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--dark);color:#fff;border-radius:20px;padding:10px 16px;box-shadow:0 10px 30px #0006}.cy{color:#7fe0a8}.cn{color:#ff9d94;margin-inline-start:10px}.pkbar small{color:#ccc;margin-inline-start:10px}
 .okline{color:var(--ok);font-weight:700}@media(prefers-color-scheme:dark){.okline{color:#7fe0a8}}.zoom{padding:0;background:none;border:0;max-width:94vw}.zoom img{max-width:94vw;max-height:88vh;border-radius:18px;display:block}
 .done{text-align:center}.done .big{width:92px;height:92px;margin:8px auto;border-radius:50%;background:var(--ok);color:#fff;font-size:48px;display:grid;place-items:center}
+.calls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.call{flex:1 1 130px;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border-radius:14px;padding:6px 12px;background:var(--dark);color:#fff;font-weight:800;font-size:16px;text-decoration:none}.call.wa{background:#1f7a45}.call:active{transform:scale(.97)}
+.cwrap{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 4px 14px #0000000d}.cwrap .item{border:0;box-shadow:none;width:100%;flex:1}.cwrap .calls{margin:0;padding:0 10px 10px}
+.hist{background:var(--card);border:1px solid var(--line);border-inline-start:5px solid var(--gold);padding:12px 14px}.hist.trash,.hist.delete{border-inline-start-color:var(--red)}.hist.add,.hist.restore,.hist.project{border-inline-start-color:var(--ok)}.hist ul{list-style:none;margin:6px 0;font-size:16px}.hist li{overflow-wrap:anywhere}.hist del{color:var(--mute)}.hist ins{text-decoration:none;font-weight:800}.hcv{border:0;background:none;padding:4px 0;font-weight:800;text-align:start}
 </style>
 </head>
 <body>
@@ -272,7 +275,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776);
 const norm=s=>digits(s).replace(/ي/g,'ی').replace(/ك/g,'ک').toLowerCase().trim();
 
-const PAGES=[['home','سەرەکی'],['new','تۆمارکردنی CV'],['list','بینینی CVـەکان'],['projects','پڕۆژەکان'],['links','🔗 لینک'],['share','📤 هەڵبژاردن'],['inbox','داواکاری'],['stats','ئامار'],['admin','🔐 بەڕێوەبەر'],['info','🔔 ئاگاداری']];
+const PAGES=[['home','سەرەکی'],['new','تۆمارکردنی CV'],['list','بینینی CVـەکان'],['projects','پڕۆژەکان'],['links','🔗 لینک'],['share','📤 هەڵبژاردن'],['inbox','داواکاری'],['stats','ئامار'],['log','🕘 گۆڕانکاری'],['admin','🔐 بەڕێوەبەر'],['info','🔔 ئاگاداری']];
 let page='home',editing=null,shown=40,me=null,filt={q:'',hired:'',rating:'',shift:'',hs:'',by:''};
 const boss=()=>me?.role==='admin';
 const PERMS=[['add','تۆمارکردنی CV'],['view','بینینی CVـەکان'],['edit','دەستکاریکردنی CV'],['delete','سڕینەوەی CV'],['print','چاپکردن'],['projects','ناردن بۆ پڕۆژە'],['stats','بینینی ئامار'],['inbox','دروستکردنی لینکی CV']];
@@ -295,10 +298,10 @@ function draw(){
  navBar();
  $('#hb').hidden=page==='home';
  V.oninput=V.onchange=V.onclick=null;V.classList.remove('in');void V.offsetWidth;V.classList.add('in');
- ({home,links,share,new:form,list,projects,stats,admin,info,inbox})[page]();
+ ({home,links,share,log,new:form,list,projects,stats,admin,info,inbox})[page]();
  if(!offline&&page==='share'&&editing!=='new'&&Date.now()-sharesAt>5000){sharesAt=Date.now();freshShares()}
  if(!offline&&page==='new'&&Date.now()-listsAt>5000){listsAt=Date.now();freshLists().catch(console.error)}
- if(!offline&&page!=='new'&&Date.now()-loadedAt>30000){loadedAt=Date.now();const p=page;loadAll().then(ch=>{if(ch&&page===p&&!['new','admin','info','links','share'].includes(p)&&!(p==='projects'&&$('#send input')?.value))draw()}).catch(console.error)}}
+ if(!offline&&page!=='new'&&Date.now()-loadedAt>30000){loadedAt=Date.now();const p=page;loadAll().then(ch=>{if(ch&&page===p&&!['new','admin','info','links','share','log'].includes(p)&&!(p==='projects'&&$('#send input')?.value))draw()}).catch(console.error)}}
 function inbox(){V.innerHTML=`<div class="card"><h2>داواکارییە نوێیەکان (${apps.length})</h2><p>بیکەرەوە، پشکنینی بکە، پاشان تۆماری بکە.</p></div><div class="list">${apps.map(a=>card({...a,num:0})).join('')}</div>`}
 const linkOf=t=>location.href.split('#')[0]+'#i='+t;
 const copy=t=>navigator.clipboard.writeText(t).then(()=>toast('کۆپی کرا ✔'),()=>toast('کۆپی نەکرا، بە دەست کۆپی بکە'));
@@ -439,11 +442,33 @@ async function startPick(){$('#snd').hidden=true;$('.top small').textContent='ه
  page1();
  const q=d.items.filter(i=>i.photo);await Promise.all([0,1,2,3].map(async()=>{for(let i;i=q.shift();)for(let k=0;k<3&&!img[i.n];k++)try{const u=await rpc('share_photo',{t:PICK,i:i.n});if(!u)break;if(!/^data:image\/jpeg;base64,/.test(u))break;img[i.n]=u;const m=V.querySelector(`[data-im="${i.n}"]`);if(m)m.src=u}catch(e){console.error(e);await new Promise(a=>setTimeout(a,1500))}}))}
 
+/* call and WhatsApp */
+const intl=v=>{let d=digits(v).replace(/\D/g,'').replace(/^00/,'').replace(/^9640/,'964');if(/^0\d{9,10}$/.test(d))d='964'+d.slice(1);else if(/^7\d{9}$/.test(d))d='964'+d;return/^\d{11,15}$/.test(d)?d:''};
+const contact=r=>{const l=['phone1','phone2'].filter(k=>!hidden(k)).map(k=>[r[k],intl(r[k])]).filter((x,i,a)=>x[1]&&a.findIndex(y=>y[1]===x[1])===i);
+ return l.length?`<div class="calls">${l.map(([v,n])=>`<a class="call" href="tel:+${n}" aria-label="پەیوەندی بە ${esc(v)}">📞 ${l.length>1?`<bdi dir="ltr">${esc(v)}</bdi>`:'پەیوەندی'}</a><a class="call wa" href="https://wa.me/${n}" target="_blank" rel="noopener" aria-label="واتساپ بۆ ${esc(v)}">💬 واتساپ</a>`).join('')}</div>`:''};
+/* who changed what (admin) */
+const ACTS={add:['＋','تۆماری کرد'],edit:['✏️','دەستکاری کرد'],project:['🏢','ناردی بۆ پڕۆژە'],leave:['↩️','لە پڕۆژە لایبرد'],trash:['🗑','سڕییەوە (چووە سەبەتە)'],restore:['♻️','گەڕاندییەوە'],delete:['⛔','بە یەکجاری سڕییەوە']};
+const FL=Object.fromEntries(FIELDS.map(f=>[f[0],f]));
+function changeHtml(h){const val=(k,v)=>v===''?'<i>بەتاڵ</i>':esc(k==='special'?'بەڵێ':FL[k]?.[2]==='dob'||FL[k]?.[2]==='date'?dmy(v):v);
+ return Object.entries(h.ch||{}).map(([k,[a,b]])=>`<li><b>${esc(k.startsWith('x:')?k.slice(2):k==='photo'?'وێنە':FL[k]?.[1]||k)}:</b> ${k==='photo'?'گۆڕدرا':a===''?`<ins>${val(k,b)}</ins>`:`<del>${val(k,a)}</del> ← <ins>${val(k,b)}</ins>`}</li>`).join('')}
+const histRow=(h,one)=>{const c=changeHtml(h),a=ACTS[h.act]||['•',h.act],own=!one&&rows.some(r=>r.id===h.cv_id&&!r.deleted);
+ return`<div class="msg hist ${h.act}"><div><span class="hi">${a[0]}</span> <b>${esc(h.by)}</b> ${a[1]}</div>${one?'':own?`<button type="button" class="hcv" data-open="${esc(h.cv_id)}"><span class="idb">${cid(h)}</span> ${esc(h.name)}</button>`:`<div><span class="idb">${cid(h)}</span> ${esc(h.name)}</div>`}${c?`<ul>${c}</ul>`:''}<small dir="ltr">${new Date(h.at).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'})}</small></div>`};
+async function histInto(box,more,f,one){let last=null,busy=false;
+ const next=async()=>{if(busy)return;busy=true;more.disabled=true;try{const l=await rpc('cv_changes',{p:{...f,...(last?{before:String(last)}:{})}});if(!box.isConnected)return;if(!last&&!l.length)box.innerHTML='<p>هێشتا هیچ گۆڕانکارییەک تۆمار نەکراوە</p>';box.insertAdjacentHTML('beforeend',l.map(h=>histRow(h,one)).join(''));if(l.length)last=l[l.length-1].id;more.hidden=l.length<40}catch(x){fail(x)}busy=false;more.disabled=false};
+ box.innerHTML='';more.hidden=true;more.onclick=next;await next()}
+const histCard=r=>boss()&&!offline?`<details class="card" id="hd" data-h="${esc(r.id)}"><summary>🕘 مێژووی ئەم CV ـە</summary><div></div><div class="row"><button type="button" class="btn alt" hidden>زیاتر</button></div></details>`:'';
+V.addEventListener('toggle',e=>{const d=e.target;if(d.id==='hd'&&d.open&&!d.dataset.on){d.dataset.on=1;histInto(d.children[1],d.querySelector('button'),{cv:d.dataset.h},true)}},true);
+let histF={user:'',act:''};
+function log(){V.innerHTML=`<div class="card"><h2>🕘 تۆماری گۆڕانکاری</h2><p>کێ چی کردووە لەسەر CV ـەکان. تەنها بەڕێوەبەر دەیبینێت.</p><div class="grid" style="margin-top:10px"><select id="hu" aria-label="یوزەر"><option value="">یوزەر: هەموو</option></select><select id="ha" aria-label="جۆر"><option value="">جۆر: هەموو</option>${Object.entries(ACTS).map(([k,a])=>`<option value="${k}" ${histF.act===k?'selected':''}>${a[0]} ${a[1]}</option>`).join('')}</select></div></div><div id="hl"></div><div class="row"><button type="button" class="btn" id="hm" hidden>زیاتر</button></div>`;
+ const box=$('#hl'),run=()=>{const b=document.createElement('div');$('#hl').replaceChildren(b);histInto(b,$('#hm'),Object.fromEntries(Object.entries(histF).filter(x=>x[1])))};run();
+ $('#ha').onchange=e=>{histF.act=e.target.value;run()};$('#hu').onchange=e=>{histF.user=e.target.value;run()};
+ listUsers().then(l=>{const s=$('#hu');if(s)s.insertAdjacentHTML('beforeend',l.map(u=>`<option value="${esc(u.user_id)}" ${histF.user===u.user_id?'selected':''}>${esc(u.name)}</option>`).join(''))}).catch(console.error)}
+
 function home(){const t=(k,i,l)=>allowed(k)&&(k!=='new'||can('add'))?`<button class="tile" data-go="${k}"><b>${i}</b>${l}</button>`:'';
  V.innerHTML=`${answerCard()}${newCard()}${notes().length?`<div class="card note-card"><h2>🔔 ئاگاداری${unseen()?` <span class="tag new">${unseen()} نوێ</span>`:''}</h2>${noteHtml(notes()[0])}${notes().length>1?'<div class="row"><button class="btn alt" data-go="info">هەموو ئاگادارییەکان</button></div>':''}</div>`:''}<div class="card hero"><div class="logo3d big"><img src="${LOGO}" alt="Intense Security"></div><h2 style="border:0">بەخێربێیت ${esc(me.name)}</h2>
  ${can('view')&&!offline?'<form id="find" class="row"><input name="id" inputmode="numeric" placeholder="🔎 ID بنووسە، نموونە: 25" style="flex:1" required><button class="btn">بیدۆزەرەوە</button></form>':''}</div>
  ${mine().length?`<div class="card" id="wait"><h2>⏳ چاوەڕێی ناردن (${mine().length})</h2><p>لەم مۆبایلە پاشەکەوت کراون. ئەپەکە مەسڕەوە تا دەنێردرێن.</p>${mine().map(x=>`<div class="row"><span style="flex:1">${esc(x.data.name)}${x.err?` <span class="warn">${esc(x.err)}</span>`:''}</span><button class="btn red" data-qx="${esc(x.id)}">✕</button></div>`).join('')}<div class="row"><button class="btn" id="qs">ئێستا بنێرە</button></div></div>`:''}
- <div class="tiles">${t('new','＋','تۆمارکردنی CV')}${t('list',live().length,'بینینی CVـەکان')}${t('projects','🏢','پڕۆژەکان')}${t('stats','📊','ئامار')}${t('admin','🔐','بەڕێوەبەر')}${t('info','🔔','ئاگادارییەکان')}${t('share','📤','ناردن بۆ هەڵبژاردن')}${t('links','🔗','لینکی CV')}${t('inbox',apps.length,'داواکارییە نوێیەکان')}</div>`;
+ <div class="tiles">${t('new','＋','تۆمارکردنی CV')}${t('list',live().length,'بینینی CVـەکان')}${t('projects','🏢','پڕۆژەکان')}${t('stats','📊','ئامار')}${t('admin','🔐','بەڕێوەبەر')}${t('log','🕘','تۆماری گۆڕانکاری')}${t('info','🔔','ئاگادارییەکان')}${t('share','📤','ناردن بۆ هەڵبژاردن')}${t('links','🔗','لینکی CV')}${t('inbox',apps.length,'داواکارییە نوێیەکان')}</div>`;
  if($('#seen'))$('#seen').onclick=()=>{markNew();$('#newcv').remove()};
  V.querySelectorAll('[data-qx]').forEach(b=>b.onclick=async()=>{if(await ask('ئەم CV ـە نەنێردراوە. بە یەکجاری بسڕدرێتەوە؟')){await dequeue(b.dataset.qx);draw()}});if($('#qs'))$('#qs').onclick=()=>{toast('هەوڵ دەدرێت…');reconnect()};
  if(can('view')&&!offline)$('#find').onsubmit=e=>{e.preventDefault();const r=byId(e.target.elements.id.value);if(r){beep(700);go('new',r.id)}else toast('ئەم ID ـە نەدۆزرایەوە')}}
@@ -464,7 +489,7 @@ const hidden=k=>(cfg.hidden||[]).includes(k);
 const APPLY_KEYS=['name','birth','pob','address','height','edu','lang','marital','shifts','exp','phone1','phone2','transport','gender','weapon','alcohol'];
 const applySet=()=>cfg.apply||['photo',...APPLY_KEYS];
 function view(r){const rowsHtml=[...(boss()?[['تۆمارکەر',by[r.id]||'—']]:[]),...FIELDS.map(([k,t,ty])=>[t,show(r,k,ty)]),...extras().map(x=>[x.name,r.extra?.[x.name]])].filter(x=>x[1]).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('');
- V.innerHTML=`<div class="card"><h2><span class="idb">${cid(r)}</span></h2>${r.photo?pic(r.photo,'class="photo"'):''}<table>${rowsHtml}</table><div class="row">${can('print')?'<button class="btn" id="print">چاپکردن</button>':''}${can('delete')?'<button class="btn red" id="del">سڕینەوە</button>':''}<button class="btn alt" data-go="list">گەڕانەوە</button></div></div>`;
+ V.innerHTML=`<div class="card"><h2><span class="idb">${cid(r)}</span></h2>${contact(r)}${r.photo?pic(r.photo,'class="photo"'):''}<table>${rowsHtml}</table><div class="row">${can('print')?'<button class="btn" id="print">چاپکردن</button>':''}${can('delete')?'<button class="btn red" id="del">سڕینەوە</button>':''}<button class="btn alt" data-go="list">گەڕانەوە</button></div></div>`;
  if(can('print'))$('#print').onclick=()=>printCV(r);if(can('delete'))$('#del').onclick=()=>trashIt(r)}
 async function trashIt(r){if(await ask('ئەم CVـە بچێتە سەبەتەی سڕاوەکان؟'))try{await save({...r,deleted:true});go('list')}catch(x){fail(x)}}
 function form(){
@@ -473,10 +498,10 @@ function form(){
  const old=rows.find(r=>r.id===editing),ap=apps.find(a=>a.id===editing),r=old||{regdate:new Date().toLocaleDateString('en-CA'),...(ap?{...Object.fromEntries(applyF.map(f=>[f[0],ap[f[0]]])),extra:ap.extra,photo:ap.photo}:{})};let photo=r.photo||'';
  const fields=APPLY?applyF:FIELDS.filter(f=>!hidden(f[0])&&(can('projects')||!['project','hiredShift'].includes(f[0])));
  const xs=extras().map((x,i)=>({...x,i})).filter(x=>!APPLY||applySet().includes('x:'+x.name)),withPhoto=!APPLY||applySet().includes('photo');
- V.innerHTML=`<form class="card" autocomplete="off"><h2>${old?'<span class="idb">'+cid(r)+'</span>'+(boss()?' <small>تۆمارکەر: '+esc(by[r.id]||'—')+'</small>':''):'فۆڕمی ناونووسکردن بۆ دامەزراندن'}</h2>
+ V.innerHTML=`<form class="card" autocomplete="off"><h2>${old?'<span class="idb">'+cid(r)+'</span>'+(boss()?' <small>تۆمارکەر: '+esc(by[r.id]||'—')+'</small>':''):'فۆڕمی ناونووسکردن بۆ دامەزراندن'}</h2>${old?contact(r):''}
  <div class="row" ${withPhoto?'':'hidden'}>${pic(photo,'class="photo" id="pv"')}<label>وێنە (3×4)<input type="file" id="file" accept="image/*"></label><b id="size" dir="auto"></b></div>
  <div class="grid" style="margin-top:12px">${fields.map(f=>input(f,r[f[0]])).join('')}${xs.map(x=>input(['x'+x.i,esc(x.name),x.type,'x'+x.i],r.extra?.[x.name])).join('')}</div>
- <div class="row"><button class="btn">✔ ${APPLY?'ناردن':'تۆمارکردن'}</button>${ap?'<button type="button" class="btn red" id="no-app">ڕەتکردنەوە</button>':''}${old&&can('print')?'<button type="button" class="btn alt" id="print">چاپکردن</button>':''}${old&&can('delete')?'<button type="button" class="btn red" id="del">سڕینەوە</button>':''}${APPLY?'':`<button type="button" class="btn alt" data-go="${old?'list':ap?'inbox':'home'}">گەڕانەوە</button>`}</div></form>`;
+ <div class="row"><button class="btn">✔ ${APPLY?'ناردن':'تۆمارکردن'}</button>${ap?'<button type="button" class="btn red" id="no-app">ڕەتکردنەوە</button>':''}${old&&can('print')?'<button type="button" class="btn alt" id="print">چاپکردن</button>':''}${old&&can('delete')?'<button type="button" class="btn red" id="del">سڕینەوە</button>':''}${APPLY?'':`<button type="button" class="btn alt" data-go="${old?'list':ap?'inbox':'home'}">گەڕانەوە</button>`}</div></form>${old?histCard(r):''}`;
  $('#file').onchange=async e=>{try{photo=await shrink(e.target.files[0]);$('#pv').src=photo;$('#size').textContent='وێنە بچووک کرایەوە بۆ '+Math.round(toBlob(photo).size/1024)+' کیلۆبایت'}catch{toast('ئەم وێنەیە ناخوێنرێتەوە')}};
  const f=V.querySelector('form');
  if(ap)$('#no-app').onclick=async()=>{if(await ask('ئەم داواکارییە بسڕدرێتەوە؟'))try{await dropApp(ap.id);go('inbox')}catch(x){fail(x)}};
@@ -504,7 +529,7 @@ async function printCV(r){
  const html=`<!DOCTYPE html><html dir="rtl" lang="ckb"><meta charset="utf-8"><title>CV ${r.num}</title><style>body{font:14px Tahoma,sans-serif;margin:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4px 8px;text-align:right}th{width:35%;background:#f4ecd8}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}</style><header><img src="${LOGO}" height="90"><h2>CV سکیورتی بۆ دامەزراندن</h2>${pic?`<img src="${esc(pic)}" height="140">`:'<span></span>'}</header><table>${tr}</table></html>`;
  {const w=open('');if(!w){download('CV-'+r.num+'.html',html);return}w.document.write(html);w.document.close();setTimeout(()=>w.print(),400)}}
 
-function card(r){return`<button class="item" data-open="${esc(r.id)}">${r.photo?pic(r.photo,'loading="lazy"'):'<div class="ph">👤</div>'}<div><b><span class="idb">${cid(r)}</span> ${esc(r.name)}</b><span>${esc(r.address)} ${age(r)!==null?'· '+age(r)+' ساڵ':''} ${r.height?'· '+esc(r.height)+' سم':''}</span><span dir="ltr">${esc(r.phone1)}</span>${boss()&&by[r.id]?`<span>✍️ تۆمارکەر: <b>${esc(by[r.id])}</b></span>`:''}<span>${r.project?`<span class="tag ok">${esc(r.project)}</span>`:''}${r.rating?`<span class="tag">${esc(r.rating)}</span>`:''}${r.shifts?`<span class="tag">توانا: ${esc(r.shifts)}</span>`:''}${r.hiredShift?`<span class="tag ok">شەفت: ${esc(r.hiredShift)}</span>`:''}</span></div></button>`}
+function card(r){const ct=contact(r);return`<div class="cwrap"><button class="item" data-open="${esc(r.id)}">${r.photo?pic(r.photo,'loading="lazy"'):'<div class="ph">👤</div>'}<div><b><span class="idb">${cid(r)}</span> ${esc(r.name)}</b><span>${esc(r.address)} ${age(r)!==null?'· '+age(r)+' ساڵ':''} ${r.height?'· '+esc(r.height)+' سم':''}</span><span dir="ltr">${esc(r.phone1)}</span>${boss()&&by[r.id]?`<span>✍️ تۆمارکەر: <b>${esc(by[r.id])}</b></span>`:''}<span>${r.project?`<span class="tag ok">${esc(r.project)}</span>`:''}${r.rating?`<span class="tag">${esc(r.rating)}</span>`:''}${r.shifts?`<span class="tag">توانا: ${esc(r.shifts)}</span>`:''}${r.hiredShift?`<span class="tag ok">شەفت: ${esc(r.hiredShift)}</span>`:''}</span></div></button>${ct}</div>`}
 function list(){
  const opts=(k,label,arr)=>`<select data-f="${k}" aria-label="${label}"><option value="">${label}: هەموو</option>${arr.map(([v,t])=>`<option value="${esc(v)}" ${filt[k]===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
  V.innerHTML=`<div class="card"><h2>گەڕان و بینینی CVـەکان</h2><div class="grid"><input data-f="q" placeholder="ناو، مۆبایل، شوێن، تێبینی…" value="${esc(filt.q)}">

@@ -170,7 +170,7 @@ V.addEventListener('error',e=>{const i=e.target,p=i.dataset?.ph;if(!p||i.dataset
 async function loadAll(){
  const [who,c,cv,ap]=await Promise.all([rpc('me'),api('/rest/v1/settings?select=data&id=eq.main'),all('cvs','num.asc'),all('applications','created_at.asc')]);
  if(!who||who.off)throw new Error('nostaff');me={uid:who.user_id,name:who.name,role:who.role,perms:who.perms};
- cfg={...DEF,...c[0]?.data};
+ setCfg(c[0]?.data);
  await loadExtra(who);rows=cv.map(x=>({...x.data,id:x.id,num:x.num}));apps=ap.map(x=>({...x.data,id:x.id}));
  loadedAt=Date.now();loaded=true;offline=false;try{localStorage.setItem('is-off',JSON.stringify({me,cfg}))}catch{}}
 async function loadExtra(who){needUpgrade=false;
@@ -207,7 +207,13 @@ async function save(r){r={...r};const old=rows.findIndex(x=>x.id===r.id),min={Pr
  if(old>=0)rows[old]=r;else{rows.push(r);by[r.id]=me.name}return r}
 async function remove(r){await api('/rest/v1/cvs?id=eq.'+r.id,{method:'DELETE'});rows=rows.filter(x=>x.id!==r.id)}
 async function dropApp(id){await api('/rest/v1/applications?id=eq.'+id,{method:'DELETE'});apps=apps.filter(x=>x.id!==id)}
-async function saveCfg(){await api('/rest/v1/settings?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:{id:'main',data:cfg}})}
+// save only what changed here, so another device's newer settings are kept
+let cfg0='{}';
+function setCfg(d){cfg={...DEF,...d};cfg0=JSON.stringify(cfg)}
+async function saveCfg(){const b=JSON.parse(cfg0),c=await api('/rest/v1/settings?select=data&id=eq.main'),now={...DEF,...c[0]?.data},out={...now};
+ for(const k of Object.keys(cfg))if(JSON.stringify(cfg[k])!==JSON.stringify(b[k]))out[k]=cfg[k];
+ out.last=Math.max(now.last||0,cfg.last||0);
+ await api('/rest/v1/settings?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:{id:'main',data:out}});setCfg(out)}
 const src=p=>!p?'':p.startsWith('data:')?p:signed[p]&&Date.now()-signed[p].t<SIGN_MS?signed[p].u:'';
 const uid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
 async function upload(d,folder){const path=folder+'/'+uid()+'.jpg';await api('/storage/v1/object/photos/'+path,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:toBlob(d)});return path}
@@ -319,7 +325,7 @@ function home(){const t=(k,i,l)=>allowed(k)&&(k!=='new'||can('add'))?`<button cl
 
 const optHtml=(L,v)=>`<option value="">— هەڵبژێرە —</option>`+[...new Set([...(L||[]),...(v?[v]:[])])].map(o=>`<option value="${esc(o)}" ${o===v?'selected':''}>${esc(o)}</option>`).join('');
 // new choices from the admin reach an open form without losing what is typed
-async function freshLists(){const f=V.querySelector('form'),x0=JSON.stringify(cfg.extra),c=await api('/rest/v1/settings?select=data&id=eq.main');if(!c[0])return;cfg={...DEF,...c[0].data};
+async function freshLists(){const f=V.querySelector('form'),x0=JSON.stringify(cfg.extra),c=await api('/rest/v1/settings?select=data&id=eq.main');if(!c[0])return;setCfg(c[0].data);
  if(page!=='new'||!f||!f.isConnected)return;if(JSON.stringify(cfg.extra)!==x0){if(!f.dataset.t)draw();return}
  f.querySelectorAll('select[data-l]').forEach(s=>{const k=s.dataset.l,h=optHtml(k[0]==='x'?extras()[+k.slice(1)]?.opts:cfg[k],s.value);if(document.activeElement!==s)s.innerHTML=h})}
 function input([k,t,type,opt],v){v=v??'';if(type==='dob')return dobInput(k,t,v);const L=k[0]==='x'?extras()[+k.slice(1)].opts:cfg[opt];
@@ -481,7 +487,7 @@ function info(){const seen=seenAt();
  if(notes().length)try{localStorage.setItem('is-seen-'+me.uid,String(Math.max(...notes().map(n=>n.at))))}catch{}
  document.querySelectorAll('#nav [data-go=info]').forEach(b=>b.textContent='🔔 ئاگاداری');
  if(!boss())return;
- const put=async(list,msg)=>{const old=cfg.notes;try{const c=await api('/rest/v1/settings?select=data&id=eq.main');cfg={...DEF,...c[0]?.data};cfg.notes=list(notes()).slice(0,30);await saveCfg();toast(msg);info()}catch(x){cfg.notes=old;fail(x)}};
+ const put=async(list,msg)=>{const old=cfg.notes;try{const c=await api('/rest/v1/settings?select=data&id=eq.main');setCfg(c[0]?.data);cfg.notes=list(notes()).slice(0,30);await saveCfg();toast(msg);info()}catch(x){cfg.notes=old;fail(x)}};
  $('#nn').onsubmit=e=>{e.preventDefault();const t=e.target.elements.t.value.trim();if(!t)return;e.submitter.disabled=true;put(l=>[{at:Date.now(),text:t},...l],'نێردرا ✔')};
  V.querySelectorAll('[data-nd]').forEach(b=>b.onclick=async()=>{if(await ask('ئەم ئاگادارییە بسڕدرێتەوە؟'))put(l=>l.filter(n=>n.at!==+b.dataset.nd),'سڕایەوە ✔')})}
 

@@ -89,12 +89,14 @@ details.user{border:1px solid var(--line);border-radius:14px;padding:10px 14px;m
 .dob{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px}
 .frow{display:grid;grid-template-columns:1fr auto auto 56px;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}.frow label{white-space:nowrap}.frow input{width:auto}.frow .btn{padding:4px 12px}
 @media(max-width:520px){#clock{display:none}.top h1{font-size:19px;white-space:nowrap}.lg{width:54px;height:46px}.top small{font-size:13px}}
+#hb{position:sticky;bottom:10px;display:block;width:100%;max-width:420px;margin:6px auto 0;z-index:5}
+@media print{#hb{display:none!important}}
 </style>
 </head>
 <body>
 <header><div class="top"><div class="logo3d"><img class="lg" alt="Intense Security"></div><div style="flex:1"><h1>INTENSE SECURITY</h1><small>کۆمپانیای پاسەوانی — سیستەمی CV</small></div><div style="text-align:end"><small id="clock" dir="ltr"></small><button id="snd" title="دەنگ"></button><button id="who" hidden></button></div></div>
 <nav id="nav"></nav></header>
-<main><div id="note">چاوەڕێبە…</div><div id="view"></div></main>
+<main><div id="note">چاوەڕێبە…</div><div id="view"></div><button class="btn" id="hb" data-go="home" hidden>🏠 گەڕانەوە بۆ سەرەکی</button></main>
 <div id="toast" hidden></div>
 <dialog id="dlg"><p id="dlgt"></p><div class="row"><button class="btn red" id="yes">بەڵێ</button><button class="btn alt" id="no">نەخێر</button></div></dialog>
 <script>
@@ -219,10 +221,12 @@ function beep(f=520,t=.09){if(mute)return;try{actx??=new AudioContext;actx.resum
 function go(p,id){page=p;editing=id||null;shown=40;draw();scrollTo(0,0)}
 function draw(){
  document.body.classList.toggle('adm',!!me&&page==='admin');$('#who').hidden=!me;
+ $('#hb').hidden=true;
  if(!me||!loaded){$('#nav').innerHTML='';return}
  if(!allowed(page))page='home';
  $('#who').textContent=(boss()?'👑 ':'👤 ')+me.name+' · چوونەدەرەوە';
  $('#nav').innerHTML=PAGES.filter(([k])=>k==='new'?can('add'):allowed(k)).map(([k,t])=>`<button data-go="${k}" class="${k===page?'on':''}">${t}</button>`).join('');
+ $('#hb').hidden=page==='home';
  V.oninput=null;V.classList.remove('in');void V.offsetWidth;V.classList.add('in');
  ({home,links,new:form,list,projects,stats,admin,info,inbox})[page]();
  if(page!=='new'&&Date.now()-loadedAt>30000){loadedAt=Date.now();const p=page;loadAll().then(()=>{if(page===p&&!['new','admin','info','links'].includes(p)&&!(p==='projects'&&$('#send input')?.value))draw()}).catch(console.error)}}

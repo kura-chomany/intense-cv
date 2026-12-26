@@ -90,6 +90,23 @@ details.user{border:1px solid var(--line);border-radius:14px;padding:10px 14px;m
 @media print{#hb{display:none!important}}
 .msg{border-inline-start:4px solid var(--gold);background:#e3a00814;border-radius:12px;padding:10px 12px;margin-top:8px}.msg small{color:var(--mute);display:block}.tag.new{background:var(--red);color:#fff;font-size:14px}
 .newrow{display:block;width:100%;text-align:start;border-block:0;border-inline-end:0;color:inherit;font:inherit}.newrow span:not(.idb){display:block}
+.tag.stop{background:var(--red);color:#fff}.tag.gold{background:var(--gold);color:#1d1d1d}
+.sharerow{display:block;width:100%;text-align:start}.sharerow b{font-size:20px;font-weight:800}.sharerow small{color:var(--mute);display:block}.sharerow>div{margin:6px 0}
+.linkbox{word-break:break-all;background:#8881;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:15px}
+.selbar{position:sticky;top:8px;z-index:4;display:flex;gap:12px;align-items:center;justify-content:space-between;border:2px solid var(--gold);padding:12px 16px}.selbar>div{min-width:0;flex:1}.btn:disabled{opacity:.45;cursor:default}
+.selchips{display:flex;gap:6px;overflow-x:auto}.selchips button{flex:none;border:0;border-radius:20px;background:#8883;padding:2px 12px;font-size:15px;font-weight:700}
+.item.sel{width:100%;align-items:center;border:2px solid var(--line)}.item.sel.on{border-color:var(--gold);background:linear-gradient(135deg,#e3a00826,#e3a0080d),var(--card)}
+.tick{flex:none;width:34px;height:34px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-style:normal;color:transparent}.on .tick{background:var(--gold);border-color:var(--gold);color:#1d1d1d}
+.srow{display:flex;gap:10px;align-items:center;margin-top:10px}.srow .item{flex:1;min-width:0}.srow input{width:26px;height:26px;flex:none;accent-color:var(--gold)}.say{color:var(--ink)!important}
+.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:14px;align-items:start;margin-bottom:14px}.pk{margin:0;padding:16px;border:2px solid var(--line);transition:border-color .15s}
+.pk.yes{border-color:var(--ok);box-shadow:0 0 0 4px #1f7a4526}.pk.no{border-color:var(--red)}.pk.no .pkt{opacity:.55}
+.pkt{display:flex;gap:14px}.pkt>div:last-child{min-width:0;flex:1}.pkp{flex:none;width:124px;height:165px;border:0;padding:0;border-radius:16px;overflow:hidden;background:#8883;font-size:44px}.pkp img{width:100%;height:100%;object-fit:cover;display:block}.pkp img:not([src]){visibility:hidden}
+.pk h3{font-size:21px;font-weight:800;line-height:1.5;margin:4px 0}.pk p{font-size:16px;color:var(--mute);font-weight:700;margin-top:4px}.pk .tag{font-weight:700;font-size:15px;margin-bottom:4px}
+.pk details{margin-top:12px}.pk summary{font-size:16px}.pkb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 8px}.pkb button{border:2px solid var(--line);background:none;border-radius:14px;padding:10px;font-weight:800;font-size:18px}
+.pkb [data-v=yes][aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}.pkb [data-v=no][aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.pkbar{position:sticky;bottom:10px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--dark);color:#fff;border-radius:20px;padding:10px 16px;box-shadow:0 10px 30px #0006}.cy{color:#7fe0a8}.cn{color:#ff9d94;margin-inline-start:10px}.pkbar small{color:#ccc;margin-inline-start:10px}
+.okline{color:var(--ok);font-weight:700}@media(prefers-color-scheme:dark){.okline{color:#7fe0a8}}.zoom{padding:0;background:none;border:0;max-width:94vw}.zoom img{max-width:94vw;max-height:88vh;border-radius:18px;display:block}
+.done{text-align:center}.done .big{width:92px;height:92px;margin:8px auto;border-radius:50%;background:var(--ok);color:#fff;font-size:48px;display:grid;place-items:center}
 </style>
 </head>
 <body>
@@ -131,11 +148,11 @@ info:`١. ڕێنمایی وەرگرتنی فەرمانبەری سکیورتی
 لەگەڵ ڕێزدا...`};
 let by={},logAt={},invites=[],cfg={...DEF},rows=[],db=null,assets=null,dls=null,idb=null,loaded=false,apps=[],loadedAt=0;
 const SB_URL='https://lqedypsalixshjuukijm.supabase.co',SB_KEY='sb_publishable_IXB-Hskil0zLUbe0sTZEpw_gayY0sUI';
-const TOKEN=(location.hash.match(/^#i=([a-f0-9]{32})$/)||[])[1]||'',APPLY=!!TOKEN||/^#(i=|apply)/.test(location.hash);
+const TOKEN=(location.hash.match(/^#i=([a-f0-9]{32})$/)||[])[1]||'',PICK=(location.hash.match(/^#s=([a-f0-9]{32})$/)||[])[1]||'',APPLY=!!TOKEN||/^#(i=|s=|apply)/.test(location.hash);
 let needUpgrade=false;
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(t.h);t.h=setTimeout(()=>t.hidden=true,4000)}
 function ask(m){return new Promise(r=>{const d=$('#dlg');$('#dlgt').textContent=m;d.showModal();const f=v=>{d.close();r(v)};$('#yes').onclick=()=>f(true);$('#no').onclick=()=>f(false);d.oncancel=()=>r(false)})}
-const ERRORS={'offline':'پەیوەندی نییە. ئینتەرنێت بپشکنە','signed out':'دووبارە بچۆ ژوورەوە','name taken':'ئەم ناوە پێشتر هەیە','bad username':'ناو دەبێ ٢ بۆ ٣٠ پیت بێت','password too short':'وشەی نهێنی دەبێ لانیکەم ٦ پیت بێت','not allowed':'دەسەڵاتی ئەم کارەت نییە','link used':'ئەم لینکە پێشتر بەکارهاتووە یان کاتی بەسەرچووە','name required':'ناو بنووسە','too long':'نووسینەکە زۆر درێژە'};
+const ERRORS={'link stopped':'ئەم لینکە وەستێنراوە','share size':'لە 1 تا 60 CV هەڵبژێرە','offline':'پەیوەندی نییە. ئینتەرنێت بپشکنە','signed out':'دووبارە بچۆ ژوورەوە','name taken':'ئەم ناوە پێشتر هەیە','bad username':'ناو دەبێ ٢ بۆ ٣٠ پیت بێت','password too short':'وشەی نهێنی دەبێ لانیکەم ٦ پیت بێت','not allowed':'دەسەڵاتی ئەم کارەت نییە','link used':'ئەم لینکە پێشتر بەکارهاتووە یان کاتی بەسەرچووە','name required':'ناو بنووسە','too long':'نووسینەکە زۆر درێژە'};
 const fail=e=>{console.error(e);toast(ERRORS[e&&e.message]||'سەرکەوتوو نەبوو: '+(e&&(e.message||e.code)||e))};
 
 /* storage: Supabase REST */
@@ -175,7 +192,7 @@ async function loadAll(){
  loadedAt=Date.now();loaded=true;offline=false;try{localStorage.setItem('is-off',JSON.stringify({me,cfg}))}catch{}}
 async function loadExtra(who){needUpgrade=false;
  try{const [lg,iv]=await Promise.all([who.role==='admin'?all('cv_log','cv_id.asc'):[],who.role==='admin'||(who.perms||[]).includes('inbox')?all('invites','created_at.desc'):[]]);
-  by=Object.fromEntries(lg.map(x=>[x.cv_id,x.by_name]));logAt=Object.fromEntries(lg.map(x=>[x.cv_id,Date.parse(x.at)]));invites=iv}
+  by=Object.fromEntries(lg.map(x=>[x.cv_id,x.by_name]));logAt=Object.fromEntries(lg.map(x=>[x.cv_id,Date.parse(x.at)]));invites=iv;if(who.role==='admin')await loadShares()}
  catch(e){if(e.status!==404)throw e;needUpgrade=true}}
 /* offline: new CVs wait on this device and are sent when the connection is back */
 let offline=false,pend=[],flushing=false;
@@ -244,7 +261,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776);
 const norm=s=>digits(s).replace(/ي/g,'ی').replace(/ك/g,'ک').toLowerCase().trim();
 
-const PAGES=[['home','سەرەکی'],['new','تۆمارکردنی CV'],['list','بینینی CVـەکان'],['projects','پڕۆژەکان'],['links','🔗 لینک'],['inbox','داواکاری'],['stats','ئامار'],['admin','🔐 بەڕێوەبەر'],['info','🔔 ئاگاداری']];
+const PAGES=[['home','سەرەکی'],['new','تۆمارکردنی CV'],['list','بینینی CVـەکان'],['projects','پڕۆژەکان'],['links','🔗 لینک'],['share','📤 هەڵبژاردن'],['inbox','داواکاری'],['stats','ئامار'],['admin','🔐 بەڕێوەبەر'],['info','🔔 ئاگاداری']];
 let page='home',editing=null,shown=40,me=null,filt={q:'',hired:'',rating:'',shift:'',hs:'',by:''};
 const boss=()=>me?.role==='admin';
 const PERMS=[['add','تۆمارکردنی CV'],['view','بینینی CVـەکان'],['edit','دەستکاریکردنی CV'],['delete','سڕینەوەی CV'],['print','چاپکردن'],['projects','ناردن بۆ پڕۆژە'],['stats','بینینی ئامار'],['inbox','دروستکردنی لینکی CV']];
@@ -256,19 +273,21 @@ const byId=s=>{const n=parseInt(digits(s).replace(/\D/g,''));return n?live().fin
 let actx=null,mute=false;try{mute=localStorage.getItem('is-mute')==='1'}catch{}
 function beep(f=520,t=.09){if(mute)return;try{actx??=new AudioContext;actx.resume();const o=actx.createOscillator(),g=actx.createGain(),n=actx.currentTime;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*1.6,n+t);g.gain.setValueAtTime(.07,n);g.gain.exponentialRampToValueAtTime(.001,n+t);o.connect(g).connect(actx.destination);o.start(n);o.stop(n+t)}catch{}}
 function go(p,id){page=p;editing=id||null;shown=40;draw();scrollTo(0,0)}
-let listsAt=0;
+let listsAt=0,sharesAt=0;
+function navBar(){$('#nav').innerHTML=PAGES.filter(([k])=>k==='new'?can('add'):allowed(k)).map(([k,t])=>`<button data-go="${k}" class="${k===page?'on':''}">${t}${k==='info'&&unseen()?` (${unseen()})`:k==='share'&&newAnswers().length?` (${newAnswers().length})`:''}</button>`).join('');}
 function draw(){
  document.body.classList.toggle('adm',!!me&&page==='admin');$('#who').hidden=!me;
  $('#hb').hidden=true;
  if(!me||!loaded){$('#nav').innerHTML='';return}
  if(!allowed(page))page='home';
  $('#who').textContent=(boss()?'👑 ':'👤 ')+me.name+' · چوونەدەرەوە';
- $('#nav').innerHTML=PAGES.filter(([k])=>k==='new'?can('add'):allowed(k)).map(([k,t])=>`<button data-go="${k}" class="${k===page?'on':''}">${t}${k==='info'&&unseen()?` (${unseen()})`:''}</button>`).join('');
+ navBar();
  $('#hb').hidden=page==='home';
- V.oninput=null;V.classList.remove('in');void V.offsetWidth;V.classList.add('in');
- ({home,links,new:form,list,projects,stats,admin,info,inbox})[page]();
+ V.oninput=V.onchange=V.onclick=null;V.classList.remove('in');void V.offsetWidth;V.classList.add('in');
+ ({home,links,share,new:form,list,projects,stats,admin,info,inbox})[page]();
+ if(!offline&&page==='share'&&editing!=='new'&&Date.now()-sharesAt>5000){sharesAt=Date.now();freshShares()}
  if(!offline&&page==='new'&&Date.now()-listsAt>5000){listsAt=Date.now();freshLists().catch(console.error)}
- if(!offline&&page!=='new'&&Date.now()-loadedAt>30000){loadedAt=Date.now();const p=page;loadAll().then(()=>{if(page===p&&!['new','admin','info','links'].includes(p)&&!(p==='projects'&&$('#send input')?.value))draw()}).catch(console.error)}}
+ if(!offline&&page!=='new'&&Date.now()-loadedAt>30000){loadedAt=Date.now();const p=page;loadAll().then(()=>{if(page===p&&!['new','admin','info','links','share'].includes(p)&&!(p==='projects'&&$('#send input')?.value))draw()}).catch(console.error)}}
 function inbox(){V.innerHTML=`<div class="card"><h2>داواکارییە نوێیەکان (${apps.length})</h2><p>بیکەرەوە، پشکنینی بکە، پاشان تۆماری بکە.</p></div><div class="list">${apps.map(a=>card({...a,num:0})).join('')}</div>`}
 const linkOf=t=>location.href.split('#')[0]+'#i='+t;
 const copy=t=>navigator.clipboard.writeText(t).then(()=>toast('کۆپی کرا ✔'),()=>toast('کۆپی نەکرا، بە دەست کۆپی بکە'));
@@ -312,13 +331,108 @@ function newCard(){const l=newCVs();if(!l.length)return'';const day=new Date().s
  return`<div class="card note-card" id="newcv"><h2>📥 ${today?'ئەمڕۆ ':''}${l.length} CV ـی نوێ تۆمارکراوە</h2>${l.slice(0,10).map(r=>{const d=new Date(logAt[r.id]);return`<button type="button" class="msg newrow" data-open="${esc(r.id)}"><b><span class="idb">${cid(r)}</span> ${esc(r.name)}</b><span>✍️ ${esc(by[r.id]||'—')}</span><small dir="ltr">${d.toLocaleString('en-GB',logAt[r.id]>=day?{timeStyle:'short'}:{dateStyle:'short',timeStyle:'short'})}</small></button>`}).join('')}${l.length>10?`<p>+ ${l.length-10} ـی تر لە «بینینی CVـەکان»</p>`:''}<div class="row"><button type="button" class="btn" id="seen">✔ بینیم</button></div></div>`}
 // back in the app: ask only for the newest log line, reload when it changed
 document.addEventListener('visibilitychange',async()=>{if(document.hidden||!me||!boss()||offline||page!=='home')return;
- try{const x=await api('/rest/v1/cv_log?select=at&order=at.desc&limit=1');if(!x[0]||Date.parse(x[0].at)<=lastLog())return;await loadAll();if(page==='home'&&!$('#find [name=id]')?.value)draw()}catch(e){console.error(e)}});
+ try{const [x,y]=await Promise.all([api('/rest/v1/cv_log?select=at&order=at.desc&limit=1'),api('/rest/v1/shares?select=answered_at&order=answered_at.desc.nullslast&limit=1')]);if(!(x[0]&&Date.parse(x[0].at)>lastLog())&&!((Date.parse(y[0]?.answered_at)||0)>lastAnswer()))return;await loadAll();if(page==='home'&&!$('#find [name=id]')?.value)draw()}catch(e){console.error(e)}});
+
+/* sharing chosen CVs with a decision maker */
+let shares=[],shareItems=[],pickSel=[],pickF={q:'',hired:'',shift:'',rating:''},pickLabel='',pickFields=null;
+async function loadShares(){const [a,b]=await Promise.all([all('shares','created_at.desc'),all('share_items','token.asc,n.asc')]);shares=a;shareItems=b}
+const itemsOf=t=>shareItems.filter(i=>i.token===t);
+const newAnswers=()=>boss()&&!offline?shares.filter(s=>s.answered_at&&(!s.seen_at||Date.parse(s.answered_at)>Date.parse(s.seen_at))):[];
+const lastAnswer=()=>shares.reduce((a,s)=>Math.max(a,Date.parse(s.answered_at)||0),0);
+const shareUrl=t=>location.href.split('#')[0]+'#s='+t;
+const when=v=>new Date(v).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'});
+const NOSHARE=['phone1','phone2','rating','note'];
+const shareKeys=()=>[...FIELDS.filter(f=>!['name','regdate','project','hiredShift','special'].includes(f[0])&&!hidden(f[0])).map(f=>[f[0],f[1]]),...extras().map(x=>['x:'+x.name,x.name])];
+const facts=r=>[age(r)!==null?age(r)+' ساڵ':'',r.height?r.height+' سم':'',r.shifts?'شەفت: '+r.shifts:''].filter(Boolean);
+function answerCard(){const l=newAnswers();return l.length?`<div class="card note-card" id="answers"><h2>✅ وەڵامی هەڵبژاردن هات</h2>${l.map(s=>`<button type="button" class="msg newrow" data-share="${s.token}"><b>${esc(s.label||'بێ ناو')}</b><span>✔ ${itemsOf(s.token).filter(i=>i.pick==='yes').length} بەدڵ لە ${itemsOf(s.token).length}</span><small dir="ltr">${when(s.answered_at)}</small></button>`).join('')}</div>`:''}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-share]');if(b){beep();go('share',b.dataset.share)}});
+function shareState(s){const it=itemsOf(s.token),y=it.filter(i=>i.pick==='yes').length;
+ return(s.stopped?'<span class="tag stop">⛔ وەستاوە</span>':'<span class="tag ok">● کار دەکات</span>')+(s.answered_at?`<span class="tag gold">✔ ${y} بەدڵ لە ${it.length}</span>`:s.opened_at?'<span class="tag">👁 کراوەتەوە، چاوەڕێی وەڵامە</span>':'<span class="tag">⏳ هێشتا نەکراوەتەوە</span>')}
+async function freshShares(){const a=JSON.stringify([shares,shareItems]),p=editing;try{await loadShares();if(page==='share'&&editing===p&&p!=='new'&&JSON.stringify([shares,shareItems])!==a)share()}catch(e){console.error(e)}}
+function share(){
+ if(editing==='new')return shareNew();
+ const s=shares.find(x=>x.token===editing);if(s)return shareOne(s);
+ V.innerHTML=`<div class="card"><h2>📤 ناردن بۆ هەڵبژاردن</h2><p>چەند CV ـێک هەڵبژێرە و بە لینکێک بینێرە. ئەو کەسە ئەوانەی بەدڵین هەڵیاندەبژێرێت و لێرە دەیبینیت.</p><div class="row"><button type="button" class="btn" data-share="new">＋ لینکی نوێ</button></div></div>
+ ${shares.map(x=>`<button type="button" class="card sharerow" data-share="${x.token}"><b>${esc(x.label||'بێ ناو')}</b> ${newAnswers().includes(x)?'<span class="tag new">نوێ</span>':''}<div>${shareState(x)}</div><small dir="ltr">${when(x.created_at)}</small></button>`).join('')||'<div class="card" style="text-align:center">هێشتا هیچ لینکێکت دروست نەکردووە</div>'}`}
+function shareNew(){pickSel=pickSel.filter(id=>live().some(r=>r.id===id));const keys=shareKeys();pickFields??=keys.map(k=>k[0]).filter(k=>!NOSHARE.includes(k));let max=20;
+ const opt=(k,label,arr)=>`<select data-p="${k}" aria-label="${label}"><option value="">${label}: هەموو</option>${arr.map(([v,t])=>`<option value="${esc(v)}" ${pickF[k]===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+ V.innerHTML=`<div class="card"><h2>📤 لینکی نوێ</h2><label>ناوی ئەم لیستە (ئەو کەسەش دەیبینێت)<input id="sl" maxlength="80" value="${esc(pickLabel)}" placeholder="نموونە: گراند ماجدی مۆڵ"></label>
+ <details style="margin-top:12px"><summary>👁 چی ببینێت؟</summary><div class="perms" id="sf">${keys.map(([k,t])=>`<label><input type="checkbox" value="${esc(k)}" ${pickFields.includes(k)?'checked':''}> ${esc(t)}</label>`).join('')}</div></details></div>
+ <div class="card selbar"><div><b id="sc"></b><div id="chips" class="selchips"></div></div><button type="button" class="btn" id="mk">دروستکردنی لینک</button></div>
+ <div class="card"><h2>CV ـەکان هەڵبژێرە</h2><div class="grid"><input data-p="q" value="${esc(pickF.q)}" placeholder="🔎 ناو، ID، شوێن، مۆبایل…">${opt('hired','پڕۆژە',[['n','بێ پڕۆژە'],['y','لە پڕۆژەیە']])}${opt('shift','شەفتی توانا',cfg.shifts.map(x=>[x,x]))}${opt('rating','هەڵسەنگاندن',cfg.rating.map(x=>[x,x]))}</div></div>
+ <div class="list" id="pl"></div><div class="row"><button type="button" class="btn alt" id="pm">زیاتر</button></div>`;
+ const bar=()=>{$('#sc').textContent=pickSel.length?pickSel.length+' CV هەڵبژێردراوە':'هیچ CV ـێک هەڵنەبژێردراوە';$('#mk').disabled=!pickSel.length;
+  $('#chips').innerHTML=pickSel.map(id=>{const r=rows.find(x=>x.id===id);return`<button type="button" data-tg="${esc(id)}" title="لابردن">${esc(r.name)} ✕</button>`}).join('')};
+ const run=()=>{const q=norm(pickF.q),n=parseInt((q.match(/^(?:is-?)?0*(\d+)$/)||[])[1]);
+  const m=live().filter(r=>(!q||r.num===n||norm([cid(r),r.name,r.phone1,r.phone2,r.address,r.note,r.exp].join(' ')).includes(q))&&(!pickF.hired||!!r.project===(pickF.hired==='y'))&&(!pickF.shift||String(r.shifts).toUpperCase().includes(pickF.shift))&&(!pickF.rating||r.rating===pickF.rating)).sort((a,b)=>(b.num===n)-(a.num===n)||b.num-a.num);
+  $('#pl').innerHTML=m.slice(0,max).map(r=>`<button type="button" class="item sel ${pickSel.includes(r.id)?'on':''}" aria-pressed="${pickSel.includes(r.id)}" data-tg="${esc(r.id)}">${r.photo?pic(r.photo,'loading="lazy"'):'<div class="ph">👤</div>'}<div style="flex:1"><b><span class="idb">${cid(r)}</span> ${esc(r.name)}</b><span>${esc([r.address,...facts(r)].filter(Boolean).join(' · '))}</span><span>${r.project?`<span class="tag ok">${esc(r.project)}</span>`:''}${r.rating?`<span class="tag">${esc(r.rating)}</span>`:''}</span></div><i class="tick">✔</i></button>`).join('')||'<div class="card">هیچ CV ـێک نەدۆزرایەوە</div>';$('#pm').hidden=m.length<=max};
+ const tg=id=>{if(pickSel.includes(id))pickSel=pickSel.filter(x=>x!==id);else if(pickSel.length>=60)return toast('زۆرترین ژمارە 60 CV ـە بۆ یەک لینک');else pickSel.push(id);beep(640);bar();const on=pickSel.includes(id);$('#pl').querySelectorAll('[data-tg]').forEach(b=>{if(b.dataset.tg===id){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}})};
+ V.querySelectorAll('.selbar,#pl').forEach(x=>x.onclick=e=>{const b=e.target.closest('[data-tg]');if(b)tg(b.dataset.tg)});
+ V.oninput=e=>{const k=e.target.dataset.p;if(k){pickF[k]=e.target.value;max=20;run()}else if(e.target.id==='sl')pickLabel=e.target.value;else if(e.target.closest('#sf'))pickFields=[...$('#sf').querySelectorAll('input:checked')].map(i=>i.value)};
+ $('#pm').onclick=()=>{max+=40;run()};bar();run();
+ $('#mk').onclick=async()=>{const b=$('#mk'),ids=[...pickSel],items=[];let bad=0,done=0;b.disabled=true;b.textContent='⏳ 0 / '+ids.length;
+  try{const work=async w=>{for(let i=w;i<ids.length;i+=4){const r=rows.find(x=>x.id===ids[i]),it={id:r.id};
+     if(r.photo)for(let k=0;k<2&&!it.img;k++)try{it.img=await smaller(await fetchPhoto(r.photo))}catch(e){console.error(e);if(k)bad++}
+     items[i]=it;if(b.isConnected)b.textContent='⏳ '+(++done)+' / '+ids.length}};
+   await Promise.all([0,1,2,3].map(work));
+   if(bad&&!await ask(bad+' وێنە نەخوێنرایەوە. لینکەکە بەبێ ئەو وێنانە دروست بکرێت؟'))throw 0;
+   const t=await rpc('create_share',{p:{label:pickLabel,fields:pickFields,items}});
+   pickSel=[];pickLabel='';await loadShares();beep(880,.18);toast('لینکەکە ئامادەیە ✔');go('share',t)}
+  catch(x){if(x)fail(x);if(b.isConnected){b.disabled=false;b.textContent='دروستکردنی لینک'}}}}
+async function smaller(blob){const u=URL.createObjectURL(blob);try{const i=new Image;i.src=u;await i.decode();const k=Math.min(1,480/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82)}finally{URL.revokeObjectURL(u)}}
+function shareOne(s){const it=itemsOf(s.token).map(i=>({...i,r:live().find(r=>r.id===i.cv_id)})).filter(i=>i.r),g=k=>it.filter(i=>i.pick===k),yes=g('yes'),u=shareUrl(s.token);
+ const names=[...new Set([...cfg.project,...live().map(r=>r.project).filter(Boolean)])];
+ const row=(i,ck)=>`<div class="srow">${ck?`<input type="checkbox" data-ck="${esc(i.r.id)}" aria-label="${esc(i.r.name)}" ${i.r.project?'':'checked'}>`:''}<button type="button" class="item" data-open="${esc(i.r.id)}">${i.r.photo?pic(i.r.photo,'loading="lazy"'):'<div class="ph">👤</div>'}<div><b><span class="idb">${cid(i.r)}</span> ${esc(i.r.name)}</b><span>${esc(facts(i.r).join(' · '))}</span>${i.r.project?`<span><span class="tag ok">🏢 ${esc(i.r.project)} ${esc(i.r.hiredShift)}</span></span>`:''}${i.note?`<span class="say">💬 ${esc(i.note)}</span>`:''}</div></button></div>`;
+ const sec=(t,l,ck)=>l.length?`<div class="card"><h2>${t} (${l.length})</h2>${l.map(i=>row(i,ck)).join('')}${ck?`<form id="sp"><div class="grid" style="margin-top:14px"><label>پڕۆژە<select name="pr" required>${names.map(n=>`<option value="${esc(n)}" ${n===s.label?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>شەفت<select name="sh">${cfg.shifts.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label></div><div class="row"><button class="btn" id="spb"></button></div></form>`:''}</div>`:'';
+ V.innerHTML=`<div class="card"><h2>📤 ${esc(s.label||'بێ ناو')}</h2><div>${shareState(s)}</div>${s.answered_at?`<p>وەڵام: <span dir="ltr">${when(s.answered_at)}</span></p>`:''}
+ ${s.stopped?'<p>لینکەکە ڕاگیراوە و کەس ناتوانێت بیکاتەوە.</p>':`<p class="linkbox" dir="ltr">${esc(u)}</p><div class="row"><button type="button" class="btn" id="s1">کۆپیکردن</button>${navigator.share?'<button type="button" class="btn alt" id="s2">ناردن ➜</button>':''}</div>`}
+ <div class="row"><button type="button" class="btn ${s.stopped?'':'red'}" id="s3">${s.stopped?'▶ کارپێکردنەوە':'⛔ وەستاندنی لینک'}</button><button type="button" class="btn alt" id="s4">🗑 سڕینەوە</button></div></div>
+ ${s.note?`<div class="card"><h2>💬 تێبینی</h2><pre>${esc(s.note)}</pre></div>`:''}
+ ${s.answered_at?sec('✔ بەدڵی بوون',yes,true)+(yes.length?'':'<div class="card">هیچ کەسێک هەڵنەبژێردراوە</div>')+sec('بڕیاری لەسەر نەدراوە',g(''))+sec('✖ بەدڵی نەبوون',g('no')):sec('CV ـەکانی ناو لینکەکە',it)}
+ <div class="row"><button type="button" class="btn alt" data-go="share">هەموو لینکەکان</button></div>`;
+ if($('#s1'))$('#s1').onclick=()=>copy(u);if($('#s2'))$('#s2').onclick=()=>navigator.share({text:(s.label?s.label+'\n':'')+u}).catch(()=>{});
+ const again=async()=>{await loadShares();draw()};
+ $('#s3').onclick=async()=>{if(!s.stopped&&!await ask('لینکەکە بوەستێنرێت؟ ئیتر ناکرێتەوە تا خۆت کاری پێ دەکەیتەوە.'))return;try{await api('/rest/v1/shares?token=eq.'+s.token,{method:'PATCH',body:{stopped:!s.stopped}});toast('کرا ✔');await again()}catch(x){fail(x)}};
+ $('#s4').onclick=async()=>{if(await ask('ئەم لینکە و وەڵامەکەی بسڕدرێنەوە؟ CV ـەکان دەمێننەوە.'))try{await api('/rest/v1/shares?token=eq.'+s.token,{method:'DELETE'});await loadShares();go('share')}catch(x){fail(x)}};
+ if($('#sp')){const on=()=>[...V.querySelectorAll('[data-ck]:checked')].map(c=>c.dataset.ck),b=$('#spb'),lab=()=>{b.textContent='ناردن بۆ پڕۆژە ('+on().length+') ➜';b.disabled=!on().length};lab();V.onchange=lab;
+  $('#sp').onsubmit=async e=>{e.preventDefault();const f=e.target.elements,l=on().map(id=>rows.find(r=>r.id===id)).filter(Boolean),pr=f.pr.value,sh=f.sh.value,mv=l.filter(r=>r.project&&r.project!==pr);
+   if(mv.length&&!await ask(mv.map(r=>r.name).join('، ')+' ئێستا لە پڕۆژەیەکی ترن. بگوازرێنەوە بۆ «'+pr+'»؟'))return;
+   b.disabled=true;let n=0;try{for(const r of l){await save({...r,project:pr,hiredShift:sh,sent:new Date().toLocaleDateString('en-CA')});n++}beep(880,.18);toast(n+' کەس نێردرا بۆ '+pr+' ✔')}catch(x){fail(x)}V.onchange=null;draw()}}
+ if(newAnswers().includes(s)){s.seen_at=s.answered_at;api('/rest/v1/shares?token=eq.'+s.token,{method:'PATCH',body:{seen_at:s.answered_at}}).catch(console.error);navBar()}}
+
+/* the page behind a share link: no sign-in, only the chosen CVs */
+async function startPick(){$('#snd').hidden=true;$('.top small').textContent='هەڵبژاردنی کارمەند';
+ const dead=(m,x='')=>V.innerHTML=`<div class="card" style="text-align:center"><h2 style="border:0">${m}</h2><p>${x}</p></div>`;let d;
+ try{d=await rpc('share_info',{t:PICK})}catch(x){console.error(x);dead('پەیوەندی نەکرا','ئینتەرنێت بپشکنە و پەڕەکە نوێ بکەرەوە.');return}
+ if(!d||!d.items.length)return dead('ئەم لینکە وەستێنراوە','تکایە پەیوەندی بەو کەسەوە بکە کە بۆی ناردیت.');
+ const key='is-pick-'+PICK,st={note:d.note||'',p:Object.fromEntries(d.items.map(i=>[i.n,{pick:i.pick,note:i.note}]))},img={};
+ try{const o=JSON.parse(localStorage.getItem(key));if(o){st.note=o.note;for(const n in st.p)if(o.p[n])st.p[n]=o.p[n]}}catch{}
+ const keep=()=>{try{localStorage.setItem(key,JSON.stringify(st))}catch{}},label=Object.fromEntries(FIELDS.map(f=>[f[0],f[1]]));
+ const page1=()=>{V.innerHTML=`<div class="card"><h2>${esc(d.label||'هەڵبژاردنی کارمەند')}</h2><p>${d.items.length} CV. لەسەر هەر یەکێک <b>بەدڵمە</b> یان <b>نا</b> دابگرە، لە کۆتاییدا <b>ناردن</b> دابگرە.</p>${d.answered?'<p class="okline">✔ پێشتر وەڵامت داوەتەوە. دەتوانیت بیگۆڕیت و دووبارە بینێریت.</p>':''}</div>
+  <div class="picks">${d.items.map(i=>{const r=i.data,f=facts(r).concat(r.gender||[]),t=[...FIELDS.filter(x=>d.fields.includes(x[0])).map(([k,,ty])=>[label[k],show(r,k,ty)]),...Object.entries(i.extra)].filter(x=>x[1]);
+   return`<article class="card pk" data-n="${i.n}"><div class="pkt">${i.photo?`<button type="button" class="pkp" data-zoom="${i.n}" aria-label="وێنەی گەورە"><img alt="" data-im="${i.n}" ${img[i.n]?`src="${img[i.n]}"`:''}></button>`:'<div class="pkp ph">👤</div>'}<div><span class="idb">${cid(i)}</span><h3>${esc(r.name)}</h3>${f.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}${r.address?`<p>📍 ${esc(r.address)}</p>`:''}${r.edu?`<p>🎓 ${esc(r.edu)}</p>`:''}</div></div>
+   ${t.length?`<details><summary>هەموو زانیارییەکان</summary><table>${t.map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table></details>`:''}
+   <div class="pkb"><button type="button" data-v="yes">✔ بەدڵمە</button><button type="button" data-v="no">✖ نا</button></div><input data-note maxlength="300" placeholder="💬 تێبینی (ئارەزوومەندانە)" value="${esc(st.p[i.n].note)}"></article>`}).join('')}</div>
+  <div class="card"><label>تێبینی گشتی<textarea id="gn" rows="3" maxlength="500">${esc(st.note)}</textarea></label></div>
+  <div class="pkbar"><b id="pc"></b><button type="button" class="btn" id="ps">ناردن ➜</button></div>`;
+  const mark=()=>{const v=Object.values(st.p),c=k=>v.filter(x=>x.pick===k).length;V.querySelectorAll('.pk').forEach(a=>{const p=st.p[a.dataset.n].pick;a.classList.toggle('yes',p==='yes');a.classList.toggle('no',p==='no');a.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===p))});$('#pc').innerHTML=`<span class="cy">✔ ${c('yes')}</span> <span class="cn">✖ ${c('no')}</span>${c('')?` <small>${c('')} ماوە</small>`:''}`};mark();
+  V.onclick=e=>{const b=e.target.closest('[data-v]'),z=e.target.closest('[data-zoom]');if(b){const n=b.closest('.pk').dataset.n,p=st.p[n];p.pick=p.pick===b.dataset.v?'':b.dataset.v;keep();mark()}
+   if(z&&img[z.dataset.zoom]){const g=document.createElement('dialog');g.className='zoom';g.innerHTML=`<img alt="" src="${img[z.dataset.zoom]}">`;document.body.append(g);g.onclick=()=>g.close();g.onclose=()=>g.remove();g.showModal()}};
+  V.oninput=e=>{if(e.target.id==='gn')st.note=e.target.value;else if('note'in e.target.dataset)st.p[e.target.closest('.pk').dataset.n].note=e.target.value;keep()};
+  $('#ps').onclick=async()=>{const v=Object.values(st.p),y=v.filter(x=>x.pick==='yes').length,l=v.filter(x=>!x.pick).length;
+   if(!y?!await ask('هیچ کەسێکت هەڵنەبژاردووە. هەر بینێرم؟'):l&&!await ask(l+' CV بڕیاریان لەسەر نەدراوە. هەر بینێرم؟'))return;
+   const b=$('#ps');b.disabled=true;b.textContent='⏳ …';
+   try{await rpc('submit_share',{t:PICK,p:{note:st.note,items:Object.entries(st.p).map(([n,x])=>({n,pick:x.pick,note:x.note}))}});try{localStorage.removeItem(key)}catch{}d.answered=true;V.onclick=V.oninput=null;
+    V.innerHTML=`<div class="card done"><div class="big">✔</div><h2 style="border:0">هەڵبژاردنەکەت گەیشت</h2><p>${y} کەست هەڵبژارد. سوپاس.</p>${d.items.filter(i=>st.p[i.n].pick==='yes').map(i=>`<p><span class="idb">${cid(i)}</span> <b>${esc(i.data.name)}</b></p>`).join('')}<div class="row" style="justify-content:center"><button type="button" class="btn alt" id="pe">گۆڕینی هەڵبژاردن</button></div></div>`;scrollTo(0,0);$('#pe').onclick=()=>{page1();scrollTo(0,0)}}
+   catch(x){b.disabled=false;b.textContent='ناردن ➜';fail(x)}}};
+ page1();
+ const q=d.items.filter(i=>i.photo);await Promise.all([0,1,2,3].map(async()=>{for(let i;i=q.shift();)for(let k=0;k<3&&!img[i.n];k++)try{const u=await rpc('share_photo',{t:PICK,i:i.n});if(!u)break;if(!/^data:image\/jpeg;base64,/.test(u))break;img[i.n]=u;const m=V.querySelector(`[data-im="${i.n}"]`);if(m)m.src=u}catch(e){console.error(e);await new Promise(a=>setTimeout(a,1500))}}))}
 
 function home(){const t=(k,i,l)=>allowed(k)&&(k!=='new'||can('add'))?`<button class="tile" data-go="${k}"><b>${i}</b>${l}</button>`:'';
- V.innerHTML=`${newCard()}${notes().length?`<div class="card note-card"><h2>🔔 ئاگاداری${unseen()?` <span class="tag new">${unseen()} نوێ</span>`:''}</h2>${noteHtml(notes()[0])}${notes().length>1?'<div class="row"><button class="btn alt" data-go="info">هەموو ئاگادارییەکان</button></div>':''}</div>`:''}<div class="card hero"><div class="logo3d big"><img src="${LOGO}" alt="Intense Security"></div><h2 style="border:0">بەخێربێیت ${esc(me.name)}</h2>
+ V.innerHTML=`${answerCard()}${newCard()}${notes().length?`<div class="card note-card"><h2>🔔 ئاگاداری${unseen()?` <span class="tag new">${unseen()} نوێ</span>`:''}</h2>${noteHtml(notes()[0])}${notes().length>1?'<div class="row"><button class="btn alt" data-go="info">هەموو ئاگادارییەکان</button></div>':''}</div>`:''}<div class="card hero"><div class="logo3d big"><img src="${LOGO}" alt="Intense Security"></div><h2 style="border:0">بەخێربێیت ${esc(me.name)}</h2>
  ${can('view')&&!offline?'<form id="find" class="row"><input name="id" inputmode="numeric" placeholder="🔎 ID بنووسە، نموونە: 25" style="flex:1" required><button class="btn">بیدۆزەرەوە</button></form>':''}</div>
  ${mine().length?`<div class="card" id="wait"><h2>⏳ چاوەڕێی ناردن (${mine().length})</h2><p>لەم مۆبایلە پاشەکەوت کراون. ئەپەکە مەسڕەوە تا دەنێردرێن.</p>${mine().map(x=>`<div class="row"><span style="flex:1">${esc(x.data.name)}${x.err?` <span class="warn">${esc(x.err)}</span>`:''}</span><button class="btn red" data-qx="${esc(x.id)}">✕</button></div>`).join('')}<div class="row"><button class="btn" id="qs">ئێستا بنێرە</button></div></div>`:''}
- <div class="tiles">${t('new','＋','تۆمارکردنی CV')}${t('list',live().length,'بینینی CVـەکان')}${t('projects','🏢','پڕۆژەکان')}${t('stats','📊','ئامار')}${t('admin','🔐','بەڕێوەبەر')}${t('info','🔔','ئاگادارییەکان')}${t('links','🔗','لینکی CV')}${t('inbox',apps.length,'داواکارییە نوێیەکان')}</div>`;
+ <div class="tiles">${t('new','＋','تۆمارکردنی CV')}${t('list',live().length,'بینینی CVـەکان')}${t('projects','🏢','پڕۆژەکان')}${t('stats','📊','ئامار')}${t('admin','🔐','بەڕێوەبەر')}${t('info','🔔','ئاگادارییەکان')}${t('share','📤','ناردن بۆ هەڵبژاردن')}${t('links','🔗','لینکی CV')}${t('inbox',apps.length,'داواکارییە نوێیەکان')}</div>`;
  if($('#seen'))$('#seen').onclick=()=>{markNew();$('#newcv').remove()};
  V.querySelectorAll('[data-qx]').forEach(b=>b.onclick=async()=>{if(await ask('ئەم CV ـە نەنێردراوە. بە یەکجاری بسڕدرێتەوە؟')){await dequeue(b.dataset.qx);draw()}});if($('#qs'))$('#qs').onclick=()=>{toast('هەوڵ دەدرێت…');reconnect()};
  if(can('view')&&!offline)$('#find').onsubmit=e=>{e.preventDefault();const r=byId(e.target.elements.id.value);if(r){beep(700);go('new',r.id)}else toast('ئەم ID ـە نەدۆزرایەوە')}}
@@ -499,7 +613,7 @@ async function startApply(){$('#snd').hidden=true;
  const dead=m=>V.innerHTML=`<div class="card" style="text-align:center"><h2 style="border:0">${m}</h2><p>تکایە داوای لینکێکی نوێ بکە.</p></div>`;
  try{const d=TOKEN&&await rpc('invite_info',{t:TOKEN});if(!d)return dead('ئەم لینکە پێشتر بەکارهاتووە یان کاتی بەسەرچووە');cfg={...DEF,...d.cfg,apply:d.apply};form()}catch(x){console.error(x);dead('پەیوەندی نەکرا')}}
 if(!APPLY&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(console.error);
-if(APPLY)startApply();else if(ses)start();else login();
+if(PICK)startPick();else if(APPLY)startApply();else if(ses)start();else login();
 addEventListener('hashchange',()=>location.reload());
 </script>
 </body>

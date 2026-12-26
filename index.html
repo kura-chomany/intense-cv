@@ -66,9 +66,6 @@ button.tile:hover,button.item:hover{transform:translateY(-3px)}button.tile b{col
 .btn:not(.alt):not(.red){background:linear-gradient(135deg,#f6bd2b,#d99400)}
 .item{border-radius:18px;transition:transform .15s;box-shadow:0 4px 14px #0000000d}.item span{font-size:15px;font-weight:700}
 .bar{font-size:16px;font-weight:700}.photo{border-radius:16px}#note{font-size:15px;border-radius:14px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.chips button{min-width:58px;border:2px solid var(--line);background:var(--card);border-radius:30px;padding:4px 16px;font-weight:800}
-.chips button.on{background:var(--gold);border-color:var(--gold);color:#1d1d1d}
 body{background:radial-gradient(1200px 500px at 50% -100px,#e3a00826,transparent),var(--bg);min-height:100vh}
 .logo3d{perspective:700px;flex:none}.logo3d img{transform:rotateY(-18deg) rotateX(8deg);filter:drop-shadow(1px 1px 0 #c99a2e) drop-shadow(2px 2px 0 #9c7416) drop-shadow(3px 3px 0 #6e5108) drop-shadow(8px 12px 12px #0006);animation:sway 6s ease-in-out infinite}
 .logo3d.big img{width:210px;height:175px;object-fit:contain;background:linear-gradient(145deg,#fff,#eee6d2);border-radius:28px;padding:10px}
@@ -252,6 +249,7 @@ const byId=s=>{const n=parseInt(digits(s).replace(/\D/g,''));return n?live().fin
 let actx=null,mute=false;try{mute=localStorage.getItem('is-mute')==='1'}catch{}
 function beep(f=520,t=.09){if(mute)return;try{actx??=new AudioContext;actx.resume();const o=actx.createOscillator(),g=actx.createGain(),n=actx.currentTime;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*1.6,n+t);g.gain.setValueAtTime(.07,n);g.gain.exponentialRampToValueAtTime(.001,n+t);o.connect(g).connect(actx.destination);o.start(n);o.stop(n+t)}catch{}}
 function go(p,id){page=p;editing=id||null;shown=40;draw();scrollTo(0,0)}
+let listsAt=0;
 function draw(){
  document.body.classList.toggle('adm',!!me&&page==='admin');$('#who').hidden=!me;
  $('#hb').hidden=true;
@@ -262,6 +260,7 @@ function draw(){
  $('#hb').hidden=page==='home';
  V.oninput=null;V.classList.remove('in');void V.offsetWidth;V.classList.add('in');
  ({home,links,new:form,list,projects,stats,admin,info,inbox})[page]();
+ if(!offline&&page==='new'&&Date.now()-listsAt>5000){listsAt=Date.now();freshLists().catch(console.error)}
  if(!offline&&page!=='new'&&Date.now()-loadedAt>30000){loadedAt=Date.now();const p=page;loadAll().then(()=>{if(page===p&&!['new','admin','info','links'].includes(p)&&!(p==='projects'&&$('#send input')?.value))draw()}).catch(console.error)}}
 function inbox(){V.innerHTML=`<div class="card"><h2>داواکارییە نوێیەکان (${apps.length})</h2><p>بیکەرەوە، پشکنینی بکە، پاشان تۆماری بکە.</p></div><div class="list">${apps.map(a=>card({...a,num:0})).join('')}</div>`}
 const linkOf=t=>location.href.split('#')[0]+'#i='+t;
@@ -304,12 +303,16 @@ function home(){const t=(k,i,l)=>allowed(k)&&(k!=='new'||can('add'))?`<button cl
  V.querySelectorAll('[data-qx]').forEach(b=>b.onclick=async()=>{if(await ask('ئەم CV ـە نەنێردراوە. بە یەکجاری بسڕدرێتەوە؟')){await dequeue(b.dataset.qx);draw()}});if($('#qs'))$('#qs').onclick=()=>{toast('هەوڵ دەدرێت…');reconnect()};
  if(can('view')&&!offline)$('#find').onsubmit=e=>{e.preventDefault();const r=byId(e.target.elements.id.value);if(r){beep(700);go('new',r.id)}else toast('ئەم ID ـە نەدۆزرایەوە')}}
 
+const optHtml=(L,v)=>`<option value="">— هەڵبژێرە —</option>`+[...new Set([...(L||[]),...(v?[v]:[])])].map(o=>`<option value="${esc(o)}" ${o===v?'selected':''}>${esc(o)}</option>`).join('');
+// new choices from the admin reach an open form without losing what is typed
+async function freshLists(){const f=V.querySelector('form'),x0=JSON.stringify(cfg.extra),c=await api('/rest/v1/settings?select=data&id=eq.main');if(!c[0])return;cfg={...DEF,...c[0].data};
+ if(page!=='new'||!f||!f.isConnected)return;if(JSON.stringify(cfg.extra)!==x0){if(!f.dataset.t)draw();return}
+ f.querySelectorAll('select[data-l]').forEach(s=>{const k=s.dataset.l,h=optHtml(k[0]==='x'?extras()[+k.slice(1)]?.opts:cfg[k],s.value);if(document.activeElement!==s)s.innerHTML=h})}
 function input([k,t,type,opt],v){v=v??'';if(type==='dob')return dobInput(k,t,v);const L=k[0]==='x'?extras()[+k.slice(1)].opts:cfg[opt];
- if(type==='shift')return`<div class="wide shift"><label>${t}<input name="${k}" value="${esc(v)}" placeholder="هەڵبژێرە یان بنووسە"></label><div class="chips">${cfg.shifts.map(o=>`<button type="button" data-v="${esc(o)}" class="${o===v?'on':''}">${esc(o)}</button>`).join('')}</div></div>`;
  if(type==='check')return`<label><input type="checkbox" name="${k}" style="width:auto" ${v?'checked':''}> ${t}</label>`;
  let c;if(type==='area')c=`<textarea name="${k}" rows="3">${esc(v)}</textarea>`;
- else if(type==='sel')c=`<select name="${k}"><option value=""></option>${[...new Set([...L,...(v?[v]:[])])].map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
- else c=`<input name="${k}" type="${type==='list'?'text':type||'text'}" value="${esc(v)}" ${type==='list'?`list="dl-${k}"`:''} ${k==='name'?'required':''}>${type==='list'?`<datalist id="dl-${k}">${cfg[opt].map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`:''}`;
+ else if(['sel','list','shift'].includes(type))c=`<select name="${k}" data-l="${k[0]==='x'?k:opt}">${optHtml(L,v)}</select>`;
+ else c=`<input name="${k}" type="${type||'text'}" value="${esc(v)}" ${k==='name'?'required':''}>`;
  return`<label class="${type==='area'?'wide':''}">${t}${c}</label>`}
 const extras=()=>cfg.extra.map(x=>{const i=x.search(/[:：]/);if(i<0)return{name:x,type:'text',opts:[]};const name=x.slice(0,i).trim(),rest=x.slice(i+1).trim();return rest==='@date'?{name,type:'date',opts:[]}:{name,type:'sel',opts:rest.split(/[,،]/).map(v=>v.trim()).filter(Boolean)}});
 const hidden=k=>(cfg.hidden||[]).includes(k);
@@ -332,7 +335,7 @@ function form(){
  $('#file').onchange=async e=>{try{photo=await shrink(e.target.files[0]);$('#pv').src=photo;$('#size').textContent='وێنە بچووک کرایەوە بۆ '+Math.round(toBlob(photo).size/1024)+' کیلۆبایت'}catch{toast('ئەم وێنەیە ناخوێنرێتەوە')}};
  const f=V.querySelector('form');
  if(ap)$('#no-app').onclick=async()=>{if(await ask('ئەم داواکارییە بسڕدرێتەوە؟'))try{await dropApp(ap.id);go('inbox')}catch(x){fail(x)}};
- f.querySelectorAll('.shift').forEach(box=>{const i=box.querySelector('input'),mark=()=>box.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===i.value));i.oninput=mark;box.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{i.value=i.value===b.dataset.v?'':b.dataset.v;mark()})});
+ f.oninput=()=>f.dataset.t=1;
  f.onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;b.textContent='⏳ …';
   try{const n={...r,id:r.id||newId(),num:r.num||(APPLY||!ap?0:await freshNum()),extra:{...r.extra}};
    fields.forEach(([k,,t])=>n[k]=t==='dob'?dobValue(f.elements,k):t==='check'?f.elements[k].checked:f.elements[k].value.trim());
@@ -398,14 +401,14 @@ async function admin(){
  <div class="frow"><span>وێنە</span><i></i><label><input type="checkbox" data-link="photo" ${applySet().includes('photo')?'checked':''}> لینک</label><i></i></div></div>
  <div class="row"><button class="btn" id="fsave">پاشەکەوتکردن</button></div>
  <form id="nf" class="grid" style="margin-top:16px"><label>ناوی خانەی نوێ<input name="n" required maxlength="40"></label><label>جۆر<select name="t"><option value="text">نووسین</option><option value="sel">لیستی هەڵبژاردن (درۆپ بۆکس)</option><option value="date">بەروار</option></select></label><label class="wide">بژاردەکان (تەنها بۆ لیست، بە کۆما جیایان بکەوە)<input name="o" placeholder="S، M، L"></label><div class="row"><button class="btn">＋ زیادکردنی خانە</button></div></form></div>
- <form class="card" id="set"><h2>بژاردەکانی ناو لیستەکان</h2><p>هەر دێڕێک یەک دانە. دێڕێک بسڕەوە بۆ لابردنی.</p><div class="grid">${OPTS.map(([k,t])=>`<label>${t}<textarea name="${k}" rows="5">${esc(cfg[k].join('\n'))}</textarea></label>`).join('')}</div><div class="row"><button class="btn">پاشەکەوتکردن</button></div></form>
+ <form class="card" id="set"><h2>بژاردەکانی ناو لیستەکان</h2><p>هەر دێڕێک یەک دانە. دێڕێک بسڕەوە بۆ لابردنی.</p><div class="grid">${OPTS.map(([k,t])=>`<label>${t}<textarea name="${k}" rows="5">${esc(cfg[k].join('\n'))}</textarea></label>`).join('')}${extras().map((x,i)=>x.type==='date'?'':`<label>${esc(x.name)}<textarea name="xl${i}" rows="5" placeholder="بەتاڵ = نووسین. بژاردە بنووسە بۆ ئەوەی ببێتە لیست">${esc(x.opts.join('\n'))}</textarea></label>`).join('')}</div><div class="row"><button class="btn">پاشەکەوتکردن</button></div></form>
  <div class="card"><h2>داتابەیس و باگئەپ</h2><p>فایلی باگئەپ لە شوێنێکی پارێزراو هەڵبگرە. دوایین باگئەپ لەم مۆبایلە: <b>${lastBackup()||'هیچ'}</b></p><div class="row"><button class="btn" id="bk">⬇ باگئەپی تەواو</button><button class="btn alt" id="csv">⬇ Excel (CSV)</button></div>
  <div class="row"><label>⬆ گەڕاندنەوەی باگئەپ (.json)<input type="file" id="rs" accept=".json"></label><label>⬆ هێنانی داتای کۆن لە Access (.csv / .txt)<input type="file" id="im" accept=".csv,.txt"></label></div></div>
  <div class="card"><h2>سەبەتەی سڕاوەکان (${trash().length})</h2>${trash().map(r=>`<div class="row"><span style="flex:1">${cid(r)} ${esc(r.name)}</span><button class="btn" data-back="${esc(r.id)}">گەڕاندنەوە</button><button class="btn red" data-kill="${esc(r.id)}">سڕینەوەی هەمیشەیی</button></div>`).join('')||'بەتاڵە'}</div>`;
  $('#bk').onclick=backup;$('#csv').onclick=exportCSV;$('#rs').onchange=e=>restore(e.target.files[0]);$('#im').onchange=e=>importCSV(e.target.files[0]);
  V.querySelectorAll('[data-back]').forEach(b=>b.onclick=async()=>{try{await save({...rows.find(r=>r.id===b.dataset.back),deleted:false});draw()}catch(x){fail(x)}});
  V.querySelectorAll('[data-kill]').forEach(b=>b.onclick=async()=>{const r=rows.find(x=>x.id===b.dataset.kill);if(await ask('«'+r.name+'» بە یەکجاری بسڕدرێتەوە؟'))try{if(r.num>(cfg.last||0)){cfg.last=r.num;await saveCfg()}await remove(r);if(r.photo)await api('/storage/v1/object/photos/'+r.photo,{method:'DELETE'});draw()}catch(x){fail(x)}});
- $('#set').onsubmit=async e=>{e.preventDefault();OPTS.forEach(([k])=>cfg[k]=[...new Set(e.target.elements[k].value.split('\n').map(s=>s.trim()).filter(Boolean))]);try{await saveCfg();beep(880,.18);toast('پاشەکەوت کرا ✔')}catch(x){fail(x)}};
+ $('#set').onsubmit=async e=>{e.preventDefault();OPTS.forEach(([k])=>cfg[k]=[...new Set(e.target.elements[k].value.split('\n').map(s=>s.trim()).filter(Boolean))]);const xs=extras();cfg.extra=xs.map((x,i)=>{const el=e.target.elements['xl'+i];if(!el)return cfg.extra[i];const o=[...new Set(el.value.split('\n').map(s=>s.replace(/[,،]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean))];return o.length?x.name+': '+o.join('، '):x.name});try{await saveCfg();beep(880,.18);toast('پاشەکەوت کرا ✔')}catch(x){fail(x)}};
  $('#au').onsubmit=async e=>{e.preventDefault();const f=e.target.elements,n=uname(f.n.value),p=f.p.value;try{await addUser(n,p,picked(e.target));toast('یوزەر زیادکرا ✔');await admin();cred(n,p)}catch(x){fail(x)}};
  $('#rn').onsubmit=async e=>{e.preventDefault();const n=uname(e.target.elements.n.value),old=me.name;try{await rpc('admin_rename',{p_old:old,p_new:n});me.name=n;Object.keys(by).forEach(k=>{if(by[k]===old)by[k]=n});toast('ناو گۆڕدرا ✔ — لەمەودوا بەم ناوە بچۆ ژوورەوە');draw()}catch(x){fail(x)}};
  const put=async()=>{try{await saveCfg();beep(880,.18);toast('پاشەکەوت کرا ✔');draw()}catch(x){fail(x)}};

@@ -251,12 +251,16 @@ async function upload(d,folder){const path=folder+'/'+uid()+'.jpg';await api('/s
 const fetchPhoto=p=>api('/storage/v1/object/authenticated/photos/'+p,{raw:true});
 const toBlob=d=>{const[h,b]=d.split(',');return new Blob([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],{type:h.slice(5).split(';')[0]})};
 const toData=b=>new Promise((a,n)=>{const f=new FileReader;f.onload=()=>a(f.result);f.onerror=n;f.readAsDataURL(b)});
+// a replaced photo leaves the storage; the server refuses if any CV still uses it
+async function dropPhoto(p){if(p&&!p.startsWith('data:'))try{await api('/storage/v1/object/photos/'+p,{method:'DELETE'});delete signed[p]}catch(e){console.error(e)}}
+async function sweepPhotos(){const k='is-sweep';try{if(Date.now()-(+localStorage.getItem(k)||0)<864e5)return;localStorage.setItem(k,Date.now())}catch{return}
+ try{for(const p of await rpc('unused_photos'))await dropPhoto(p)}catch(e){console.error(e)}}
 async function keepPhoto(d){return d.startsWith('data:')?upload(d,'cv'):d}
 async function shrink(file){const u=URL.createObjectURL(file);
- try{const i=new Image;i.src=u;await i.decode();let c=i,w=i.naturalWidth,h=i.naturalHeight;const k=Math.min(1,720/Math.max(w,h)),tw=Math.round(w*k),th=Math.round(h*k);
+ try{const i=new Image;i.src=u;await i.decode();let c=i,w=i.naturalWidth,h=i.naturalHeight;const k=Math.min(1,640/Math.max(w,h)),tw=Math.round(w*k),th=Math.round(h*k);
   const step=(a,b)=>{const n=document.createElement('canvas');n.width=a;n.height=b;const x=n.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,a,b);x.imageSmoothingQuality='high';x.drawImage(c,0,0,a,b);c=n;w=a;h=b};
   while(w>tw*2)step(Math.round(w/2),Math.round(h/2));step(tw,th);
-  let q=.86,d=c.toDataURL('image/jpeg',q);while(d.length>130000&&q>.7){q-=.05;d=c.toDataURL('image/jpeg',q)}return d}
+  let q=.8,d=c.toDataURL('image/jpeg',q);while(d.length>75000&&q>.62){q-=.04;d=c.toDataURL('image/jpeg',q)}return d}
  finally{URL.revokeObjectURL(u)}}
 const kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB';
 async function download(name,data){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();return true}
@@ -322,7 +326,7 @@ async function signOut(){if((offline||mine().length)&&!await ask((mine().length?
 function login(msg=''){V.innerHTML=`<form class="card login"><div class="logo3d big"><img src="${LOGO}" alt="Intense Security"></div><h2>چوونەژوورەوە</h2><label>ناوی بەکارهێنەر<input name="u" required dir="ltr" autocapitalize="none"></label><label>وشەی نهێنی<input type="password" name="p" required dir="ltr"></label><p id="err">${esc(msg)}</p><button class="btn" style="width:100%">بچۆ ژوورەوە</button></form>`;
  V.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target.elements;try{await signIn(f.u.value,f.p.value);beep(440,.2);await start()}catch(x){console.error(x);beep(180,.2);$('#err').textContent=x.net?ERRORS.offline:x.status===400?'ناو یان وشەی نهێنی هەڵەیە':'پەیوەندی نەکرا: '+x.message}}}
 async function start(){const n=$('#note');n.hidden=false;n.textContent='چاوەڕێبە…';
- try{await readQueue();await loadAll();n.hidden=true;page='home';draw();flush();
+ try{await readQueue();await loadAll();n.hidden=true;page='home';draw();flush();if(boss())sweepPhotos();
   if(boss()&&rows.length&&!(Date.now()-Date.parse(lastBackup())<7*864e5)){n.hidden=false;n.textContent='💾 زیاتر لە ٧ ڕۆژە باگئەپت نەکردووە. بڕۆ بەشی بەڕێوەبەر ← باگئەپ.';setTimeout(()=>n.hidden=true,8000)}}
  catch(x){console.error(x);n.hidden=true;
   if(x.net&&ses){let o=null;try{o=JSON.parse(localStorage.getItem('is-off'))}catch{}
@@ -520,7 +524,7 @@ function form(){
     try{if(offline)throw Object.assign(new Error('offline'),{net:true});done=await sendItem(x)}
     catch(e){if(!e.net)throw e;await enqueue(x);beep(600,.18);toast('📴 لەم مۆبایلە پاشەکەوت کرا. کە ئینتەرنێت هات دەنێردرێت');go('home');return}
     beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));go(can('view')?'list':'home');return}
-   n.photo=photo?await keepPhoto(photo):'';const done=await save(n);if(ap)await dropApp(ap.id);beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));go(ap?'inbox':can('view')?'list':'home')}catch(x){fail(x);b.disabled=false}};
+   n.photo=photo?await keepPhoto(photo):'';let done;try{done=await save(n)}catch(x){if(!x.net&&n.photo!==r.photo)dropPhoto(n.photo);throw x}if(old&&r.photo&&r.photo!==n.photo)dropPhoto(r.photo);if(ap)await dropApp(ap.id);beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));go(ap?'inbox':can('view')?'list':'home')}catch(x){fail(x);b.disabled=false}};
  if($('#del'))$('#del').onclick=()=>trashIt(old);
  if($('#print'))$('#print').onclick=()=>printCV(old)}
 async function printCV(r){

@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Intense Security — سیستەمی CV</title>
 <meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1d1d1d">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@500;700;800&display=swap">
 <style>
 :root{--bg:#f3f1ec;--card:#fff;--ink:#222;--mute:#6d6a63;--line:#ddd8cc;--gold:#e3a008;--dark:#2a2a2a;--red:#b3261e;--ok:#1f7a45}
@@ -303,7 +306,7 @@ function form(){
 async function printCV(r){
  let pic='';try{if(r.photo)pic=r.photo.startsWith('data:')?r.photo:await toData(await fetchPhoto(r.photo))}catch{}
  const tr=[['ID',cid(r)],...FIELDS.filter(f=>!hidden(f[0])).map(([k,t,ty])=>[t,show(r,k,ty)]),...extras().map(x=>[x.name,r.extra?.[x.name]])].map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('');
- const html=`<!DOCTYPE html><html dir="rtl" lang="ckb"><meta charset="utf-8"><title>CV ${r.num}</title><style>body{font:14px Tahoma,sans-serif;margin:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4px 8px;text-align:right}th{width:35%;background:#f4ecd8}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}</style><header><img src="${LOGO}" height="90"><h2>CV سکیورتی بۆ دامەزراندن</h2>${pic?`<img src="${pic}" height="140">`:'<span></span>'}</header><table>${tr}</table></html>`;
+ const html=`<!DOCTYPE html><html dir="rtl" lang="ckb"><meta charset="utf-8"><title>CV ${r.num}</title><style>body{font:14px Tahoma,sans-serif;margin:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4px 8px;text-align:right}th{width:35%;background:#f4ecd8}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}</style><header><img src="${LOGO}" height="90"><h2>CV سکیورتی بۆ دامەزراندن</h2>${pic?`<img src="${esc(pic)}" height="140">`:'<span></span>'}</header><table>${tr}</table></html>`;
  {const w=open('');if(!w){download('CV-'+r.num+'.html',html);return}w.document.write(html);w.document.close();setTimeout(()=>w.print(),400)}}
 
 function card(r){return`<button class="item" data-open="${esc(r.id)}">${r.photo?`<img loading="lazy" alt="" src="${esc(src(r.photo))}">`:'<div class="ph">👤</div>'}<div><b><span class="idb">${cid(r)}</span> ${esc(r.name)}</b><span>${esc(r.address)} ${age(r)!==null?'· '+age(r)+' ساڵ':''} ${r.height?'· '+esc(r.height)+' سم':''}</span><span dir="ltr">${esc(r.phone1)}</span><span>${r.project?`<span class="tag ok">${esc(r.project)}</span>`:''}${r.rating?`<span class="tag">${esc(r.rating)}</span>`:''}${r.shifts?`<span class="tag">توانا: ${esc(r.shifts)}</span>`:''}${r.hiredShift?`<span class="tag ok">شەفت: ${esc(r.hiredShift)}</span>`:''}</span></div></button>`}

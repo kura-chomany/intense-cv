@@ -136,13 +136,15 @@ const TOKEN=(location.hash.match(/^#i=([a-f0-9]{32})$/)||[])[1]||'',APPLY=!!TOKE
 let needUpgrade=false;
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(t.h);t.h=setTimeout(()=>t.hidden=true,4000)}
 function ask(m){return new Promise(r=>{const d=$('#dlg');$('#dlgt').textContent=m;d.showModal();const f=v=>{d.close();r(v)};$('#yes').onclick=()=>f(true);$('#no').onclick=()=>f(false);d.oncancel=()=>r(false)})}
-const ERRORS={'name taken':'ئەم ناوە پێشتر هەیە','bad username':'ناو دەبێ ٢ بۆ ٣٠ پیت بێت','password too short':'وشەی نهێنی دەبێ لانیکەم ٦ پیت بێت','not allowed':'دەسەڵاتی ئەم کارەت نییە','link used':'ئەم لینکە پێشتر بەکارهاتووە یان کاتی بەسەرچووە','name required':'ناو بنووسە','too long':'نووسینەکە زۆر درێژە'};
+const ERRORS={'offline':'پەیوەندی نییە. ئینتەرنێت بپشکنە','signed out':'دووبارە بچۆ ژوورەوە','name taken':'ئەم ناوە پێشتر هەیە','bad username':'ناو دەبێ ٢ بۆ ٣٠ پیت بێت','password too short':'وشەی نهێنی دەبێ لانیکەم ٦ پیت بێت','not allowed':'دەسەڵاتی ئەم کارەت نییە','link used':'ئەم لینکە پێشتر بەکارهاتووە یان کاتی بەسەرچووە','name required':'ناو بنووسە','too long':'نووسینەکە زۆر درێژە'};
 const fail=e=>{console.error(e);toast(ERRORS[e&&e.message]||'سەرکەوتوو نەبوو: '+(e&&(e.message||e.code)||e))};
 
 /* storage: Supabase REST */
 let ses=null;try{ses=JSON.parse(localStorage.getItem('is-ses'))}catch{}
 function keepSes(x){ses=x;try{x?localStorage.setItem('is-ses',JSON.stringify(x)):localStorage.removeItem('is-ses')}catch{}}
-async function auth(type,body){const r=await fetch(SB_URL+'/auth/v1/token?grant_type='+type,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function net(u,o){let r;try{r=await fetch(u,{...o,signal:AbortSignal.timeout?.(40000)})}catch{throw Object.assign(new Error('offline'),{net:true})}
+ if(r.status>=502)throw Object.assign(new Error('offline'),{net:true});return r}
+async function auth(type,body){const r=await net(SB_URL+'/auth/v1/token?grant_type='+type,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(d.error_description||d.msg||'login'),{status:r.status});
  keepSes({token:d.access_token,refresh:d.refresh_token,until:Date.now()+(d.expires_in-60)*1000})}
 let renewing=null;
@@ -150,7 +152,7 @@ async function api(path,{method='GET',body,headers={},raw}={}){
  if(ses&&!APPLY&&Date.now()>ses.until){renewing??=auth('refresh_token',{refresh_token:ses.refresh}).finally(()=>renewing=null);await renewing}
  const h={apikey:SB_KEY,...headers};if(ses&&!APPLY)h.Authorization='Bearer '+ses.token;
  if(body&&!(body instanceof Blob)){h['Content-Type']='application/json';body=JSON.stringify(body)}
- const r=await fetch(SB_URL+path,{method,headers:h,body});
+ const r=await net(SB_URL+path,{method,headers:h,body});
  if(!r.ok){const d=await r.json().catch(()=>({}));throw Object.assign(new Error(d.message||d.error||('HTTP '+r.status)),{status:r.status,code:d.code})}
  if(raw)return r.blob();const t=await r.text();return t?JSON.parse(t):null}
 const rpc=(f,a={})=>api('/rest/v1/rpc/'+f,{method:'POST',body:a});
@@ -168,18 +170,41 @@ new MutationObserver(fillPhotos).observe(V,{childList:true,subtree:true});
 V.addEventListener('error',e=>{const i=e.target,p=i.dataset?.ph;if(!p||i.dataset.again||!/^http/.test(i.getAttribute('src')||''))return;i.dataset.again=1;delete signed[p];i.removeAttribute('src');setTimeout(fillPhotos,800)},true);
 async function loadAll(){
  const [who,c,cv,ap]=await Promise.all([rpc('me'),api('/rest/v1/settings?select=data&id=eq.main'),all('cvs','num.asc'),all('applications','created_at.asc')]);
- if(!who||who.off)throw new Error('nostaff');me={name:who.name,role:who.role,perms:who.perms};
+ if(!who||who.off)throw new Error('nostaff');me={uid:who.user_id,name:who.name,role:who.role,perms:who.perms};
  cfg={...DEF,...c[0]?.data};
  await loadExtra(who);rows=cv.map(x=>({...x.data,id:x.id,num:x.num}));apps=ap.map(x=>({...x.data,id:x.id}));
- loadedAt=Date.now();loaded=true}
+ loadedAt=Date.now();loaded=true;offline=false;try{localStorage.setItem('is-off',JSON.stringify({me,cfg}))}catch{}}
 async function loadExtra(who){needUpgrade=false;
  try{const [lg,iv]=await Promise.all([who.role==='admin'?all('cv_log','cv_id.asc'):[],who.role==='admin'||(who.perms||[]).includes('inbox')?all('invites','created_at.desc'):[]]);
   by=Object.fromEntries(lg.map(x=>[x.cv_id,x.by_name]));invites=iv}
  catch(e){if(e.status!==404)throw e;needUpgrade=true}}
+/* offline: new CVs wait on this device and are sent when the connection is back */
+let offline=false,pend=[],flushing=false;
+function store(mode,fn){return new Promise((a,n)=>{const o=indexedDB.open('intense-queue',1);o.onupgradeneeded=()=>o.result.createObjectStore('q',{keyPath:'id'});o.onerror=()=>n(o.error);
+ o.onsuccess=()=>{const d=o.result,t=d.transaction('q',mode),r=fn(t.objectStore('q'));t.oncomplete=()=>{d.close();a(r.result)};t.onerror=t.onabort=()=>{d.close();n(t.error)}}})}
+const mine=()=>pend.filter(x=>x.uid===me?.uid);
+async function readQueue(){try{pend=await store('readonly',q=>q.getAll())}catch(e){console.error(e)}}
+async function enqueue(x){await store('readwrite',q=>q.put(x));navigator.storage?.persist?.().catch(()=>{});await readQueue()}
+async function dequeue(id){await store('readwrite',q=>q.delete(id));await readQueue()}
+async function sendItem(x){const d={...x.data,id:x.id,photo:''};
+ if(x.photo){try{await api('/storage/v1/object/photos/'+x.path,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:toBlob(x.photo)})}catch(e){if(!/exist|duplicate/i.test(e.message))throw e}d.photo=x.path}
+ const had=rows.find(r=>r.id===x.id);if(had)return had;
+ d.num=await freshNum();return save(d)}
+async function flush(){if(flushing||offline||!me||!mine().length)return;flushing=true;let n=0,dup=0;
+ try{for(const x of mine()){try{const ph=digits(x.data.phone1).replace(/\D/g,'');if(ph&&live().some(r=>r.id!==x.id&&digits(r.phone1).replace(/\D/g,'')===ph))dup++;await sendItem(x);await dequeue(x.id);n++}
+   catch(e){if(e.net)break;console.error(e);await enqueue({...x,err:ERRORS[e.message]||e.message})}}
+  if(n){await loadAll().catch(console.error);beep(880,.18);toast(n+' CV نێردرا ✔'+(dup?' — '+dup+' ژمارەی مۆبایلی دووبارەیان هەیە':''))}
+  if(page==='home'||(n&&page==='list'))draw()}finally{flushing=false}}
+let busy=false;
+async function reconnect(){if(busy||!ses||!me||APPLY)return;busy=true;
+ try{if(offline){await loadAll();$('#note').hidden=true;if(page!=='new')draw()}await flush()}
+ catch(e){if(!e.net){console.error(e);if(offline&&page!=='new')start()}}finally{busy=false}}
+addEventListener('online',reconnect);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(offline||mine().length))reconnect()});
+setInterval(()=>{if(offline||mine().length)reconnect()},30000);
 async function save(r){r={...r};const old=rows.findIndex(x=>x.id===r.id),min={Prefer:'return=minimal'};
  if(old>=0)await api('/rest/v1/cvs?id=eq.'+r.id,{method:'PATCH',headers:min,body:{num:r.num,data:r}});
  else try{await api('/rest/v1/cvs',{method:'POST',headers:min,body:{id:r.id,num:r.num,data:r}})}
- catch(e){if(e.code!=='23505')throw e;r.num=await rpc('next_num');await api('/rest/v1/cvs',{method:'POST',headers:min,body:{id:r.id,num:r.num,data:r}})}
+ catch(e){if(e.code!=='23505')throw e;if(/cvs_pkey/.test(e.message))return r;r.num=await rpc('next_num');await api('/rest/v1/cvs',{method:'POST',headers:min,body:{id:r.id,num:r.num,data:r}})}
  if(old>=0)rows[old]=r;else{rows.push(r);by[r.id]=me.name}return r}
 async function remove(r){await api('/rest/v1/cvs?id=eq.'+r.id,{method:'DELETE'});rows=rows.filter(x=>x.id!==r.id)}
 async function dropApp(id){await api('/rest/v1/applications?id=eq.'+id,{method:'DELETE'});apps=apps.filter(x=>x.id!==id)}
@@ -221,7 +246,7 @@ const boss=()=>me?.role==='admin';
 const PERMS=[['add','تۆمارکردنی CV'],['view','بینینی CVـەکان'],['edit','دەستکاریکردنی CV'],['delete','سڕینەوەی CV'],['print','چاپکردن'],['projects','ناردن بۆ پڕۆژە'],['stats','بینینی ئامار'],['info','بەشی زانیاری'],['inbox','دروستکردنی لینکی CV']];
 const BASIC=['add','view','print'];
 const can=p=>boss()||(me?.perms||BASIC).includes(p);
-const allowed=k=>k==='home'||(k==='links'?can('inbox'):k==='inbox'?can('inbox')&&apps.length>0:k==='admin'?boss():k==='new'?can('add')||(!!editing&&(can('view')||can('inbox'))):can(k==='list'?'view':k));
+const allowed=k=>k==='home'||(offline&&k!=='new'?false:k==='links'?can('inbox'):k==='inbox'?can('inbox')&&apps.length>0:k==='admin'?boss():k==='new'?can('add')||(!!editing&&(can('view')||can('inbox'))):can(k==='list'?'view':k));
 const cid=r=>'IS-'+String(r.num).padStart(4,'0');
 const byId=s=>{const n=parseInt(digits(s).replace(/\D/g,''));return n?live().find(r=>r.num===n):null};
 let actx=null,mute=false;try{mute=localStorage.getItem('is-mute')==='1'}catch{}
@@ -237,7 +262,7 @@ function draw(){
  $('#hb').hidden=page==='home';
  V.oninput=null;V.classList.remove('in');void V.offsetWidth;V.classList.add('in');
  ({home,links,new:form,list,projects,stats,admin,info,inbox})[page]();
- if(page!=='new'&&Date.now()-loadedAt>30000){loadedAt=Date.now();const p=page;loadAll().then(()=>{if(page===p&&!['new','admin','info','links'].includes(p)&&!(p==='projects'&&$('#send input')?.value))draw()}).catch(console.error)}}
+ if(!offline&&page!=='new'&&Date.now()-loadedAt>30000){loadedAt=Date.now();const p=page;loadAll().then(()=>{if(page===p&&!['new','admin','info','links'].includes(p)&&!(p==='projects'&&$('#send input')?.value))draw()}).catch(console.error)}}
 function inbox(){V.innerHTML=`<div class="card"><h2>داواکارییە نوێیەکان (${apps.length})</h2><p>بیکەرەوە، پشکنینی بکە، پاشان تۆماری بکە.</p></div><div class="list">${apps.map(a=>card({...a,num:0})).join('')}</div>`}
 const linkOf=t=>location.href.split('#')[0]+'#i='+t;
 const copy=t=>navigator.clipboard.writeText(t).then(()=>toast('کۆپی کرا ✔'),()=>toast('کۆپی نەکرا، بە دەست کۆپی بکە'));
@@ -253,13 +278,17 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b
 const uname=s=>String(s).replace(/ي/g,'ی').replace(/ك/g,'ک').trim().toLowerCase();
 async function mailOf(n){if(/^[a-z0-9._-]+$/.test(n))return n+'@intense.local';const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(n));return'u-'+[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32)+'@intense.local'}
 async function signIn(name,pass){await auth('password',{email:await mailOf(uname(name)),password:pass})}
-function signOut(){keepSes(null);location.reload()}
+async function signOut(){if((offline||mine().length)&&!await ask((mine().length?mine().length+' CV هێشتا نەنێردراوە. لەم مۆبایلە دەمێننەوە تا خۆت دووبارە دەچیتەوە ژوورەوە. ':'')+(offline?'بەبێ ئینتەرنێت ناتوانیت دووبارە بچیتەوە ژوورەوە. ':'')+'دەچیتە دەرەوە؟'))return;
+ keepSes(null);try{localStorage.removeItem('is-off')}catch{}location.reload()}
 function login(msg=''){V.innerHTML=`<form class="card login"><div class="logo3d big"><img src="${LOGO}" alt="Intense Security"></div><h2>چوونەژوورەوە</h2><label>ناوی بەکارهێنەر<input name="u" required dir="ltr" autocapitalize="none"></label><label>وشەی نهێنی<input type="password" name="p" required dir="ltr"></label><p id="err">${esc(msg)}</p><button class="btn" style="width:100%">بچۆ ژوورەوە</button></form>`;
- V.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target.elements;try{await signIn(f.u.value,f.p.value);beep(440,.2);await start()}catch(x){console.error(x);beep(180,.2);$('#err').textContent=x.status===400?'ناو یان وشەی نهێنی هەڵەیە':'پەیوەندی نەکرا: '+x.message}}}
+ V.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target.elements;try{await signIn(f.u.value,f.p.value);beep(440,.2);await start()}catch(x){console.error(x);beep(180,.2);$('#err').textContent=x.net?ERRORS.offline:x.status===400?'ناو یان وشەی نهێنی هەڵەیە':'پەیوەندی نەکرا: '+x.message}}}
 async function start(){const n=$('#note');n.hidden=false;n.textContent='چاوەڕێبە…';
- try{await loadAll();n.hidden=true;page='home';draw();
+ try{await readQueue();await loadAll();n.hidden=true;page='home';draw();flush();
   if(boss()&&rows.length&&!(Date.now()-Date.parse(lastBackup())<7*864e5)){n.hidden=false;n.textContent='💾 زیاتر لە ٧ ڕۆژە باگئەپت نەکردووە. بڕۆ بەشی بەڕێوەبەر ← باگئەپ.';setTimeout(()=>n.hidden=true,8000)}}
- catch(x){console.error(x);n.hidden=true;if(x.message==='nostaff'){keepSes(null);me=null;login('ئەم هەژمارە ڕاگیراوە یان ڕێگەپێدراو نییە')}else if([400,401,403].includes(x.status)){keepSes(null);me=null;login()}else{n.hidden=false;n.textContent='⚠ پەیوەندی بە داتابەیس نەکرا: '+x.message}}}
+ catch(x){console.error(x);n.hidden=true;
+  if(x.net&&ses){let o=null;try{o=JSON.parse(localStorage.getItem('is-off'))}catch{}
+   if(o?.me){me=o.me;cfg={...DEF,...o.cfg};rows=[];apps=[];offline=loaded=true;n.hidden=false;n.textContent='📴 ئۆفلاینیت. دەتوانیت CV ـی نوێ تۆمار بکەیت؛ کە ئینتەرنێت هات خۆی دەنێردرێت.';page='home';draw();return}}
+  if(x.message==='nostaff'){keepSes(null);me=null;login('ئەم هەژمارە ڕاگیراوە یان ڕێگەپێدراو نییە')}else if([400,401,403].includes(x.status)){keepSes(null);me=null;login()}else{n.hidden=false;n.textContent='⚠ پەیوەندی بە داتابەیس نەکرا: '+x.message}}}
 async function listUsers(){return api('/rest/v1/staff?select=user_id,name,role,perms,off&order=role.asc,name.asc')}
 const addUser=(name,pass,perms)=>rpc('admin_add_user',{p_name:uname(name),p_pass:pass,p_perms:perms});
 const setUser=(name,change)=>api('/rest/v1/staff?name=eq.'+encodeURIComponent(name),{method:'PATCH',body:change});
@@ -269,9 +298,11 @@ const changePass=pass=>api('/auth/v1/user',{method:'PUT',body:{password:pass}});
 
 function home(){const t=(k,i,l)=>allowed(k)&&(k!=='new'||can('add'))?`<button class="tile" data-go="${k}"><b>${i}</b>${l}</button>`:'';
  V.innerHTML=`<div class="card hero"><div class="logo3d big"><img src="${LOGO}" alt="Intense Security"></div><h2 style="border:0">بەخێربێیت ${esc(me.name)}</h2>
- ${can('view')?'<form id="find" class="row"><input name="id" inputmode="numeric" placeholder="🔎 ID بنووسە، نموونە: 25" style="flex:1" required><button class="btn">بیدۆزەرەوە</button></form>':''}</div>
+ ${can('view')&&!offline?'<form id="find" class="row"><input name="id" inputmode="numeric" placeholder="🔎 ID بنووسە، نموونە: 25" style="flex:1" required><button class="btn">بیدۆزەرەوە</button></form>':''}</div>
+ ${mine().length?`<div class="card" id="wait"><h2>⏳ چاوەڕێی ناردن (${mine().length})</h2><p>لەم مۆبایلە پاشەکەوت کراون. ئەپەکە مەسڕەوە تا دەنێردرێن.</p>${mine().map(x=>`<div class="row"><span style="flex:1">${esc(x.data.name)}${x.err?` <span class="warn">${esc(x.err)}</span>`:''}</span><button class="btn red" data-qx="${esc(x.id)}">✕</button></div>`).join('')}<div class="row"><button class="btn" id="qs">ئێستا بنێرە</button></div></div>`:''}
  <div class="tiles">${t('new','＋','تۆمارکردنی CV')}${t('list',live().length,'بینینی CVـەکان')}${t('projects','🏢','پڕۆژەکان')}${t('stats','📊','ئامار')}${t('admin','🔐','بەڕێوەبەر')}${t('info','ⓘ','زانیاری')}${t('links','🔗','لینکی CV')}${t('inbox',apps.length,'داواکارییە نوێیەکان')}</div>`;
- if(can('view'))$('#find').onsubmit=e=>{e.preventDefault();const r=byId(e.target.elements.id.value);if(r){beep(700);go('new',r.id)}else toast('ئەم ID ـە نەدۆزرایەوە')}}
+ V.querySelectorAll('[data-qx]').forEach(b=>b.onclick=async()=>{if(await ask('ئەم CV ـە نەنێردراوە. بە یەکجاری بسڕدرێتەوە؟')){await dequeue(b.dataset.qx);draw()}});if($('#qs'))$('#qs').onclick=()=>{toast('هەوڵ دەدرێت…');reconnect()};
+ if(can('view')&&!offline)$('#find').onsubmit=e=>{e.preventDefault();const r=byId(e.target.elements.id.value);if(r){beep(700);go('new',r.id)}else toast('ئەم ID ـە نەدۆزرایەوە')}}
 
 function input([k,t,type,opt],v){v=v??'';if(type==='dob')return dobInput(k,t,v);const L=k[0]==='x'?extras()[+k.slice(1)].opts:cfg[opt];
  if(type==='shift')return`<div class="wide shift"><label>${t}<input name="${k}" value="${esc(v)}" placeholder="هەڵبژێرە یان بنووسە"></label><div class="chips">${cfg.shifts.map(o=>`<button type="button" data-v="${esc(o)}" class="${o===v?'on':''}">${esc(o)}</button>`).join('')}</div></div>`;
@@ -303,7 +334,7 @@ function form(){
  if(ap)$('#no-app').onclick=async()=>{if(await ask('ئەم داواکارییە بسڕدرێتەوە؟'))try{await dropApp(ap.id);go('inbox')}catch(x){fail(x)}};
  f.querySelectorAll('.shift').forEach(box=>{const i=box.querySelector('input'),mark=()=>box.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===i.value));i.oninput=mark;box.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{i.value=i.value===b.dataset.v?'':b.dataset.v;mark()})});
  f.onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;b.textContent='⏳ …';
-  try{const n={...r,id:r.id||newId(),num:r.num||(APPLY?0:await freshNum()),extra:{...r.extra}};
+  try{const n={...r,id:r.id||newId(),num:r.num||(APPLY||!ap?0:await freshNum()),extra:{...r.extra}};
    fields.forEach(([k,,t])=>n[k]=t==='dob'?dobValue(f.elements,k):t==='check'?f.elements[k].checked:f.elements[k].value.trim());
    xs.forEach(x=>n.extra[x.name]=f.elements['x'+x.i].value.trim());
    if(APPLY){const a={...n};delete a.id;delete a.num;delete a.photo;
@@ -312,6 +343,10 @@ function form(){
     V.innerHTML='<div class="card" style="text-align:center"><h2 style="border:0">✔ CVـەکەت گەیشت</h2><p>سوپاس. ئەم لینکە ئیتر کار ناکات.</p></div>';return}
    const dup=n.phone1&&live().find(x=>x.id!==n.id&&x.phone1&&digits(x.phone1).replace(/\D/g,'')===digits(n.phone1).replace(/\D/g,''));
    if(dup&&!await ask('ئەم ژمارە مۆبایلە پێشتر بۆ «'+dup.name+'» تۆمارکراوە. هەر تۆماری بکەم؟')){b.disabled=false;return}
+   if(!old&&!ap){const {num,photo:_,...data}=n,x={id:n.id,uid:me.uid,at:Date.now(),path:'cv/'+uid()+'.jpg',photo,data};let done;
+    try{if(offline)throw Object.assign(new Error('offline'),{net:true});done=await sendItem(x)}
+    catch(e){if(!e.net)throw e;await enqueue(x);beep(600,.18);toast('📴 لەم مۆبایلە پاشەکەوت کرا. کە ئینتەرنێت هات دەنێردرێت');go('home');return}
+    beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));go(can('view')?'list':'home');return}
    n.photo=photo?await keepPhoto(photo):'';const done=await save(n);if(ap)await dropApp(ap.id);beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));go(ap?'inbox':can('view')?'list':'home')}catch(x){fail(x);b.disabled=false}};
  if($('#del'))$('#del').onclick=()=>trashIt(old);
  if($('#print'))$('#print').onclick=()=>printCV(old)}
@@ -430,6 +465,7 @@ $('#note').hidden=true;
 async function startApply(){$('#snd').hidden=true;
  const dead=m=>V.innerHTML=`<div class="card" style="text-align:center"><h2 style="border:0">${m}</h2><p>تکایە داوای لینکێکی نوێ بکە.</p></div>`;
  try{const d=TOKEN&&await rpc('invite_info',{t:TOKEN});if(!d)return dead('ئەم لینکە پێشتر بەکارهاتووە یان کاتی بەسەرچووە');cfg={...DEF,...d.cfg,apply:d.apply};form()}catch(x){console.error(x);dead('پەیوەندی نەکرا')}}
+if(!APPLY&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(console.error);
 if(APPLY)startApply();else if(ses)start();else login();
 addEventListener('hashchange',()=>location.reload());
 </script>

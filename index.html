@@ -91,6 +91,7 @@ details.user{border:1px solid var(--line);border-radius:14px;padding:10px 14px;m
 @media(max-width:520px){#clock{display:none}.top h1{font-size:19px;white-space:nowrap}.lg{width:54px;height:46px}.top small{font-size:13px}}
 #hb{position:sticky;bottom:10px;display:block;width:100%;max-width:420px;margin:6px auto 0;z-index:5}
 @media print{#hb{display:none!important}}
+.msg{border-inline-start:4px solid var(--gold);background:#e3a00814;border-radius:12px;padding:10px 12px;margin-top:8px}.msg small{color:var(--mute);display:block}.tag.new{background:var(--red);color:#fff;font-size:14px}
 </style>
 </head>
 <body>
@@ -233,20 +234,19 @@ function dobInput(k,t,v){const m=String(v).match(/^(\d{4})(?:-(\d\d)-(\d\d))?$/)
  const sel=(p,l,a,c)=>`<select name="${k}_${p}" aria-label="${l}"><option value="">${l}</option>${a.map(n=>`<option value="${n}" ${+c===n?'selected':''}>${n}</option>`).join('')}</select>`,seq=(a,n)=>Array.from({length:n},(_,i)=>a+i);
  return`<div class="wide"><label>${t}</label><div class="dob">${sel('d','ڕۆژ',seq(1,31),m[3])}${sel('m','مانگ',seq(1,12),m[2])}${sel('y','ساڵ',seq(0,66).map(i=>y-15-i),m[1])}</div></div>`}
 function dobValue(el,k){const g=p=>el[k+'_'+p].value,y=g('y'),mo=g('m'),d=g('d');return!y?'':mo&&d?`${y}-${mo.padStart(2,'0')}-${d.padStart(2,'0')}`:y}
-const fits=r=>age(r)>=21&&age(r)<=35&&+r.height>=170;
 const nextNum=()=>rows.reduce((m,r)=>Math.max(m,r.num||0),cfg.last||0)+1;
 const freshNum=()=>rpc('next_num');
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776);
 const norm=s=>digits(s).replace(/ي/g,'ی').replace(/ك/g,'ک').toLowerCase().trim();
 
-const PAGES=[['home','سەرەکی'],['new','تۆمارکردنی CV'],['list','بینینی CVـەکان'],['projects','پڕۆژەکان'],['links','🔗 لینک'],['inbox','داواکاری'],['stats','ئامار'],['admin','🔐 بەڕێوەبەر'],['info','زانیاری']];
-let page='home',editing=null,shown=40,me=null,filt={q:'',hired:'',rating:'',shift:'',hs:'',fit:'',by:''};
+const PAGES=[['home','سەرەکی'],['new','تۆمارکردنی CV'],['list','بینینی CVـەکان'],['projects','پڕۆژەکان'],['links','🔗 لینک'],['inbox','داواکاری'],['stats','ئامار'],['admin','🔐 بەڕێوەبەر'],['info','🔔 ئاگاداری']];
+let page='home',editing=null,shown=40,me=null,filt={q:'',hired:'',rating:'',shift:'',hs:'',by:''};
 const boss=()=>me?.role==='admin';
-const PERMS=[['add','تۆمارکردنی CV'],['view','بینینی CVـەکان'],['edit','دەستکاریکردنی CV'],['delete','سڕینەوەی CV'],['print','چاپکردن'],['projects','ناردن بۆ پڕۆژە'],['stats','بینینی ئامار'],['info','بەشی زانیاری'],['inbox','دروستکردنی لینکی CV']];
+const PERMS=[['add','تۆمارکردنی CV'],['view','بینینی CVـەکان'],['edit','دەستکاریکردنی CV'],['delete','سڕینەوەی CV'],['print','چاپکردن'],['projects','ناردن بۆ پڕۆژە'],['stats','بینینی ئامار'],['inbox','دروستکردنی لینکی CV']];
 const BASIC=['add','view','print'];
 const can=p=>boss()||(me?.perms||BASIC).includes(p);
-const allowed=k=>k==='home'||(offline&&k!=='new'?false:k==='links'?can('inbox'):k==='inbox'?can('inbox')&&apps.length>0:k==='admin'?boss():k==='new'?can('add')||(!!editing&&(can('view')||can('inbox'))):can(k==='list'?'view':k));
+const allowed=k=>k==='home'||k==='info'||(offline&&k!=='new'?false:k==='links'?can('inbox'):k==='inbox'?can('inbox')&&apps.length>0:k==='admin'?boss():k==='new'?can('add')||(!!editing&&(can('view')||can('inbox'))):can(k==='list'?'view':k));
 const cid=r=>'IS-'+String(r.num).padStart(4,'0');
 const byId=s=>{const n=parseInt(digits(s).replace(/\D/g,''));return n?live().find(r=>r.num===n):null};
 let actx=null,mute=false;try{mute=localStorage.getItem('is-mute')==='1'}catch{}
@@ -258,7 +258,7 @@ function draw(){
  if(!me||!loaded){$('#nav').innerHTML='';return}
  if(!allowed(page))page='home';
  $('#who').textContent=(boss()?'👑 ':'👤 ')+me.name+' · چوونەدەرەوە';
- $('#nav').innerHTML=PAGES.filter(([k])=>k==='new'?can('add'):allowed(k)).map(([k,t])=>`<button data-go="${k}" class="${k===page?'on':''}">${t}</button>`).join('');
+ $('#nav').innerHTML=PAGES.filter(([k])=>k==='new'?can('add'):allowed(k)).map(([k,t])=>`<button data-go="${k}" class="${k===page?'on':''}">${t}${k==='info'&&unseen()?` (${unseen()})`:''}</button>`).join('');
  $('#hb').hidden=page==='home';
  V.oninput=null;V.classList.remove('in');void V.offsetWidth;V.classList.add('in');
  ({home,links,new:form,list,projects,stats,admin,info,inbox})[page]();
@@ -297,10 +297,10 @@ const delUser=u=>rpc('admin_del_user',{p_name:u.name});
 const changePass=pass=>api('/auth/v1/user',{method:'PUT',body:{password:pass}});
 
 function home(){const t=(k,i,l)=>allowed(k)&&(k!=='new'||can('add'))?`<button class="tile" data-go="${k}"><b>${i}</b>${l}</button>`:'';
- V.innerHTML=`<div class="card hero"><div class="logo3d big"><img src="${LOGO}" alt="Intense Security"></div><h2 style="border:0">بەخێربێیت ${esc(me.name)}</h2>
+ V.innerHTML=`${notes().length?`<div class="card note-card"><h2>🔔 ئاگاداری${unseen()?` <span class="tag new">${unseen()} نوێ</span>`:''}</h2>${noteHtml(notes()[0])}${notes().length>1?'<div class="row"><button class="btn alt" data-go="info">هەموو ئاگادارییەکان</button></div>':''}</div>`:''}<div class="card hero"><div class="logo3d big"><img src="${LOGO}" alt="Intense Security"></div><h2 style="border:0">بەخێربێیت ${esc(me.name)}</h2>
  ${can('view')&&!offline?'<form id="find" class="row"><input name="id" inputmode="numeric" placeholder="🔎 ID بنووسە، نموونە: 25" style="flex:1" required><button class="btn">بیدۆزەرەوە</button></form>':''}</div>
  ${mine().length?`<div class="card" id="wait"><h2>⏳ چاوەڕێی ناردن (${mine().length})</h2><p>لەم مۆبایلە پاشەکەوت کراون. ئەپەکە مەسڕەوە تا دەنێردرێن.</p>${mine().map(x=>`<div class="row"><span style="flex:1">${esc(x.data.name)}${x.err?` <span class="warn">${esc(x.err)}</span>`:''}</span><button class="btn red" data-qx="${esc(x.id)}">✕</button></div>`).join('')}<div class="row"><button class="btn" id="qs">ئێستا بنێرە</button></div></div>`:''}
- <div class="tiles">${t('new','＋','تۆمارکردنی CV')}${t('list',live().length,'بینینی CVـەکان')}${t('projects','🏢','پڕۆژەکان')}${t('stats','📊','ئامار')}${t('admin','🔐','بەڕێوەبەر')}${t('info','ⓘ','زانیاری')}${t('links','🔗','لینکی CV')}${t('inbox',apps.length,'داواکارییە نوێیەکان')}</div>`;
+ <div class="tiles">${t('new','＋','تۆمارکردنی CV')}${t('list',live().length,'بینینی CVـەکان')}${t('projects','🏢','پڕۆژەکان')}${t('stats','📊','ئامار')}${t('admin','🔐','بەڕێوەبەر')}${t('info','🔔','ئاگادارییەکان')}${t('links','🔗','لینکی CV')}${t('inbox',apps.length,'داواکارییە نوێیەکان')}</div>`;
  V.querySelectorAll('[data-qx]').forEach(b=>b.onclick=async()=>{if(await ask('ئەم CV ـە نەنێردراوە. بە یەکجاری بسڕدرێتەوە؟')){await dequeue(b.dataset.qx);draw()}});if($('#qs'))$('#qs').onclick=()=>{toast('هەوڵ دەدرێت…');reconnect()};
  if(can('view')&&!offline)$('#find').onsubmit=e=>{e.preventDefault();const r=byId(e.target.elements.id.value);if(r){beep(700);go('new',r.id)}else toast('ئەم ID ـە نەدۆزرایەوە')}}
 
@@ -360,8 +360,8 @@ function card(r){return`<button class="item" data-open="${esc(r.id)}">${r.photo?
 function list(){
  const opts=(k,label,arr)=>`<select data-f="${k}" aria-label="${label}"><option value="">${label}: هەموو</option>${arr.map(([v,t])=>`<option value="${esc(v)}" ${filt[k]===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
  V.innerHTML=`<div class="card"><h2>گەڕان و بینینی CVـەکان</h2><div class="grid"><input data-f="q" placeholder="ناو، مۆبایل، شوێن، تێبینی…" value="${esc(filt.q)}">
- ${opts('hired','وەرگیراو',[['y','وەرگیراوە'],['n','وەرنەگیراوە']])}${opts('rating','هەڵسەنگاندن',cfg.rating.map(x=>[x,x]))}${opts('shift','شەفتی توانا',cfg.shifts.map(x=>[x,x]))}${opts('hs','شەفتی وەرگیراو',cfg.shifts.map(x=>[x,x]))}${opts('fit','مەرج',[['y','تەمەن 21–35 و باڵا ≥170']])}${boss()?opts('by','تۆمارکەر',[...new Set(live().map(r=>by[r.id]).filter(Boolean))].map(x=>[x,x])):''}</div></div><div id="count"></div><div class="list" id="res"></div><div class="row"><button class="btn" id="more">زیاتر</button></div>`;
- const run=()=>{const q=norm(filt.q);const m=live().filter(r=>(!q||norm([r.num,cid(r),r.name,r.phone1,r.phone2,r.address,r.note,r.project,r.exp,r.shifts,r.hiredShift,...Object.values(r.extra||{})].join(' ')).includes(q))&&(!filt.hired||!!r.project===(filt.hired==='y'))&&(!filt.rating||r.rating===filt.rating)&&(!filt.shift||String(r.shifts).toUpperCase().includes(filt.shift))&&(!filt.hs||r.hiredShift===filt.hs)&&(!filt.fit||fits(r))&&(!boss()||!filt.by||by[r.id]===filt.by));
+ ${opts('hired','وەرگیراو',[['y','وەرگیراوە'],['n','وەرنەگیراوە']])}${opts('rating','هەڵسەنگاندن',cfg.rating.map(x=>[x,x]))}${opts('shift','شەفتی توانا',cfg.shifts.map(x=>[x,x]))}${opts('hs','شەفتی وەرگیراو',cfg.shifts.map(x=>[x,x]))}${boss()?opts('by','تۆمارکەر',[...new Set(live().map(r=>by[r.id]).filter(Boolean))].map(x=>[x,x])):''}</div></div><div id="count"></div><div class="list" id="res"></div><div class="row"><button class="btn" id="more">زیاتر</button></div>`;
+ const run=()=>{const q=norm(filt.q);const m=live().filter(r=>(!q||norm([r.num,cid(r),r.name,r.phone1,r.phone2,r.address,r.note,r.project,r.exp,r.shifts,r.hiredShift,...Object.values(r.extra||{})].join(' ')).includes(q))&&(!filt.hired||!!r.project===(filt.hired==='y'))&&(!filt.rating||r.rating===filt.rating)&&(!filt.shift||String(r.shifts).toUpperCase().includes(filt.shift))&&(!filt.hs||r.hiredShift===filt.hs)&&(!boss()||!filt.by||by[r.id]===filt.by));
   $('#count').textContent=m.length+' CV';$('#res').innerHTML=m.slice(0,shown).map(card).join('');$('#more').hidden=m.length<=shown};
  V.oninput=e=>{const k=e.target.dataset.f;if(k){filt[k]=e.target.value;shown=40;run()}};
  $('#more').onclick=()=>{shown+=40;run()};run()}
@@ -369,7 +369,7 @@ function list(){
 function group(title,fn,all){const c={};all.forEach(r=>{const k=fn(r)||'دیاری نەکراو';c[k]=(c[k]||0)+1});const e=Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,10),max=e[0]?.[1]||1;
  return`<div class="card"><h2>${title}</h2>${e.map(([k,n])=>`<div class="bar"><span>${esc(k)}</span><div><i style="width:${n/max*100}%"></i></div><b>${n}</b></div>`).join('')||'هێشتا داتا نییە'}</div>`}
 function stats(){const a=live(),m=new Date().toLocaleDateString('en-CA').slice(0,7);
- V.innerHTML=`<div class="tiles" style="margin-bottom:14px">${[['کۆی CV',a.length],['وەرگیراو',a.filter(r=>r.project).length],['ئەم مانگە',a.filter(r=>String(r.regdate).startsWith(m)).length],['مەرجی تەمەن و باڵا',a.filter(fits).length]].map(([t,n])=>`<div class="tile"><b>${n}</b>${t}</div>`).join('')}</div>
+ V.innerHTML=`<div class="tiles" style="margin-bottom:14px">${[['کۆی CV',a.length],['وەرگیراو',a.filter(r=>r.project).length],['ئەم مانگە',a.filter(r=>String(r.regdate).startsWith(m)).length]].map(([t,n])=>`<div class="tile"><b>${n}</b>${t}</div>`).join('')}</div>
  <div class="grid">${group('هەڵسەنگاندن',r=>r.rating,a)}${group('شەفتی توانا',r=>r.shifts,a)}${group('شەفتی وەرگیراو',r=>r.hiredShift,a.filter(r=>r.hiredShift))}${group('شوێنی نیشتەجێبوون',r=>r.address,a)}${group('ئاستی خوێندن',r=>r.edu,a)}${group('پڕۆژە',r=>r.project,a.filter(r=>r.project))}${group('تەمەن',r=>{const x=age(r);return x===null?'':x<21?'کەمتر لە 21':x<=25?'21–25':x<=30?'26–30':x<=35?'31–35':'سەرووی 35'},a)}</div>`}
 function projects(){const a=live(),names=[...new Set([...cfg.project,...a.map(r=>r.project).filter(Boolean)])];
  V.innerHTML=`<form class="card" id="send"><h2>ناردنی کارمەند بۆ پڕۆژە</h2><label>ID ـی کارمەند<input name="who" inputmode="numeric" placeholder="نموونە: 25" required autocomplete="off"></label><div id="who-card"></div>
@@ -433,7 +433,7 @@ async function restore(file){let d;try{d=JSON.parse(await file.text());if(d.app!
    if(c.photo&&!/^(data:image\/|(cv|apply)\/[a-f0-9]+\.jpg$)/.test(c.photo))c.photo='';
    if(c.photo?.startsWith('data:'))c.photo=cur?.photo||await keepPhoto(c.photo);
    if(cur)delete c.by;const who=c.by,done=await save(c);if(who&&!cur){by[c.id]=who;delete done.by}if(++i%20===0)toast(i+' / '+d.rows.length)}
-  if(d.cfg){cfg={...DEF,...d.cfg};delete cfg.users;await saveCfg()}toast('گەڕێنرایەوە ✔');draw()}catch(x){fail(x)}}
+  if(d.cfg){const keep=cfg.notes;cfg={...DEF,...d.cfg};if(keep)cfg.notes=keep;delete cfg.users;await saveCfg()}toast('گەڕێنرایەوە ✔');draw()}catch(x){fail(x)}}
 function exportCSV(){const h=['num',...FIELDS.map(f=>f[0])],cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
  download('intense-cv-'+stamp()+'.csv','\ufeff'+[['ژمارە',...FIELDS.map(f=>f[1])],...live().map(r=>h.map(k=>k==='birth'?dmy(r[k]):r[k]))].map(a=>a.map(cell).join(',')).join('\r\n'))}
 function parseCSV(t){const first=t.split('\n')[0],d=['\t',';',','].sort((a,b)=>first.split(b).length-first.split(a).length)[0];const out=[];let row=[],c='',q=false;
@@ -454,9 +454,19 @@ async function importCSV(file){try{const buf=await file.arrayBuffer();let text;c
    await save({...o,num,id:'m'+num,photo:'',extra:{}});if(++n%25===0)toast(n+' / '+data.length)}
   toast(n+' CV هێنرا'+(skip?'، '+skip+' تێپەڕێنرا (دووبارە یان بێ ناو)':''));draw()}catch(x){fail(x)}}
 
-function info(){V.innerHTML=`<div class="card"><h2>زانیاری دەربارەی وەرگرتنی سکیورتی</h2><pre>${esc(cfg.info)}</pre><div class="row"><button class="btn alt" id="ed">دەستکاریکردن</button></div></div>`;
- $('#ed').onclick=()=>{V.innerHTML=`<div class="card"><h2>دەستکاریکردنی زانیاری</h2><textarea id="it" rows="22">${esc(cfg.info)}</textarea><div class="row"><button class="btn" id="ok">پاشەکەوتکردن</button><button class="btn alt" data-go="info">پاشگەزبوونەوە</button></div></div>`;
-  $('#ok').onclick=async()=>{cfg.info=$('#it').value;try{await saveCfg();go('info')}catch(x){fail(x)}}}}
+const notes=()=>Array.isArray(cfg.notes)?cfg.notes:[];
+const seenAt=()=>{try{return+localStorage.getItem('is-seen-'+me.uid)||0}catch{return 0}};
+const unseen=()=>boss()?0:notes().filter(n=>n.at>seenAt()).length;
+const noteHtml=n=>`<div class="msg"><pre>${esc(n.text)}</pre><small dir="ltr">${new Date(n.at).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'})}</small></div>`;
+function info(){const seen=seenAt();
+ V.innerHTML=`${boss()?`<form class="card" id="nn"><h2>ئاگادارییەکی نوێ</h2><textarea name="t" rows="4" maxlength="500" required placeholder="کورتە نامەیەک بۆ یوزەرەکان…"></textarea><div class="row"><button class="btn">ناردن ➜</button></div></form>`:''}
+ <div class="card"><h2>🔔 ئاگادارییەکان</h2>${notes().map(n=>`<div>${n.at>seen&&!boss()?'<span class="tag new">نوێ</span>':''}${noteHtml(n)}${boss()?`<div class="row"><button type="button" class="btn red" data-nd="${n.at}">سڕینەوە</button></div>`:''}</div>`).join('')||'هێشتا هیچ ئاگادارییەک نییە'}</div>`;
+ if(notes().length)try{localStorage.setItem('is-seen-'+me.uid,String(Math.max(...notes().map(n=>n.at))))}catch{}
+ document.querySelectorAll('#nav [data-go=info]').forEach(b=>b.textContent='🔔 ئاگاداری');
+ if(!boss())return;
+ const put=async(list,msg)=>{const old=cfg.notes;try{const c=await api('/rest/v1/settings?select=data&id=eq.main');cfg={...DEF,...c[0]?.data};cfg.notes=list(notes()).slice(0,30);await saveCfg();toast(msg);info()}catch(x){cfg.notes=old;fail(x)}};
+ $('#nn').onsubmit=e=>{e.preventDefault();const t=e.target.elements.t.value.trim();if(!t)return;e.submitter.disabled=true;put(l=>[{at:Date.now(),text:t},...l],'نێردرا ✔')};
+ V.querySelectorAll('[data-nd]').forEach(b=>b.onclick=async()=>{if(await ask('ئەم ئاگادارییە بسڕدرێتەوە؟'))put(l=>l.filter(n=>n.at!==+b.dataset.nd),'سڕایەوە ✔')})}
 
 $('#who').onclick=signOut;
 const snd=()=>$('#snd').textContent=mute?'🔇':'🔊';snd();$('#snd').onclick=()=>{mute=!mute;try{localStorage.setItem('is-mute',mute?'1':'0')}catch{}snd();beep()};

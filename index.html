@@ -110,6 +110,8 @@ details.user{border:1px solid var(--line);border-radius:14px;padding:10px 14px;m
 .calls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.call{flex:1 1 130px;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border-radius:14px;padding:6px 12px;background:var(--dark);color:#fff;font-weight:800;font-size:16px;text-decoration:none}.call.wa{background:#1f7a45}.call:active{transform:scale(.97)}
 .cwrap{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 4px 14px #0000000d}.cwrap .item{border:0;box-shadow:none;width:100%;flex:1}.cwrap .calls{margin:0;padding:0 10px 10px}
 .hist{background:var(--card);border:1px solid var(--line);border-inline-start:5px solid var(--gold);padding:12px 14px}.hist.trash,.hist.delete{border-inline-start-color:var(--red)}.hist.add,.hist.restore,.hist.project{border-inline-start-color:var(--ok)}.hist ul{list-style:none;margin:6px 0;font-size:16px}.hist li{overflow-wrap:anywhere}.hist del{color:var(--mute)}.hist ins{text-decoration:none;font-weight:800}.hcv{border:0;background:none;padding:4px 0;font-weight:800;text-align:start}
+.dupc{display:block;width:100%;text-align:start}.dup.s2{border-color:var(--red)}.d2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.dh{border:0;background:#8881;border-radius:16px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0;overflow-wrap:anywhere}.dh img,.dh .ph{width:96px;height:124px;object-fit:cover;border-radius:14px}
+.dt{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:10px}.dt th{text-align:center;color:var(--mute);font-size:15px;padding:8px 4px 0}.dt td{text-align:center;font-weight:800;padding:2px 4px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.eq,.ne{font-style:normal;border-radius:12px;padding:1px 8px;margin-inline-start:6px;color:#fff;background:var(--red)}.ne{background:#777}
 </style>
 </head>
 <body>
@@ -220,9 +222,9 @@ async function sendItem(x){const d={...x.data,id:x.id,photo:''};
  const had=rows.find(r=>r.id===x.id);if(had)return had;
  d.num=await freshNum();return save(d)}
 async function flush(){if(flushing||offline||!me||!mine().length)return;flushing=true;let n=0,dup=0;
- try{for(const x of mine()){try{const ph=digits(x.data.phone1).replace(/\D/g,'');if(ph&&live().some(r=>r.id!==x.id&&digits(r.phone1).replace(/\D/g,'')===ph))dup++;await sendItem(x);await dequeue(x.id);n++}
+ try{for(const x of mine()){try{if(live().some(r=>r.id!==x.id&&samePerson(r,x.data)===2))dup++;await sendItem(x);await dequeue(x.id);n++}
    catch(e){if(e.net)break;console.error(e);await enqueue({...x,err:ERRORS[e.message]||e.message})}}
-  if(n){await loadAll().catch(console.error);beep(880,.18);toast(n+' CV نێردرا ✔'+(dup?' — '+dup+' ژمارەی مۆبایلی دووبارەیان هەیە':''))}
+  if(n){await loadAll().catch(console.error);beep(880,.18);toast(n+' CV نێردرا ✔'+(dup?' — '+dup+' لەوانەیە دووبارە بن':''))}
   if(page==='home'||(n&&page==='list'))draw()}finally{flushing=false}}
 let busy=false;
 async function reconnect(){if(busy||!ses||!me||APPLY)return;busy=true;
@@ -235,7 +237,7 @@ async function save(r){r={...r};const old=rows.findIndex(x=>x.id===r.id),min={Pr
   if(!d?.length){await loadAll().catch(console.error);throw new Error('changed elsewhere')}vers[r.id]=d[0].ver}
  else try{await api('/rest/v1/cvs',{method:'POST',headers:min,body:{id:r.id,num:r.num,data:r}})}
  catch(e){if(e.code!=='23505')throw e;if(/cvs_pkey/.test(e.message))return r;r.num=await rpc('next_num');await api('/rest/v1/cvs',{method:'POST',headers:min,body:{id:r.id,num:r.num,data:r}})}
- const now=rows.findIndex(x=>x.id===r.id);if(now>=0)rows[now]=r;else{rows.push(r);by[r.id]=me.name}return r}
+ dupMemo=null;const now=rows.findIndex(x=>x.id===r.id);if(now>=0)rows[now]=r;else{rows.push(r);by[r.id]=me.name}return r}
 async function remove(r){await api('/rest/v1/cvs?id=eq.'+r.id,{method:'DELETE'});rows=rows.filter(x=>x.id!==r.id)}
 async function dropApp(id){await api('/rest/v1/applications?id=eq.'+id,{method:'DELETE'});apps=apps.filter(x=>x.id!==id)}
 // save only what changed here, so another device's newer settings are kept
@@ -279,7 +281,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776);
 const norm=s=>digits(s).replace(/ي/g,'ی').replace(/ك/g,'ک').toLowerCase().trim();
 
-const PAGES=[['home','سەرەکی'],['new','تۆمارکردنی CV'],['list','بینینی CVـەکان'],['projects','پڕۆژەکان'],['links','🔗 لینک'],['share','📤 هەڵبژاردن'],['inbox','داواکاری'],['stats','ئامار'],['log','🕘 گۆڕانکاری'],['admin','🔐 بەڕێوەبەر'],['info','🔔 ئاگاداری']];
+const PAGES=[['home','سەرەکی'],['new','تۆمارکردنی CV'],['list','بینینی CVـەکان'],['projects','پڕۆژەکان'],['links','🔗 لینک'],['share','📤 هەڵبژاردن'],['inbox','داواکاری'],['stats','ئامار'],['log','🕘 گۆڕانکاری'],['dups','👥 دووبارە'],['admin','🔐 بەڕێوەبەر'],['info','🔔 ئاگاداری']];
 let page='home',editing=null,shown=40,me=null,filt={q:'',hired:'',rating:'',shift:'',hs:'',by:''};
 const boss=()=>me?.role==='admin';
 const PERMS=[['add','تۆمارکردنی CV'],['view','بینینی CVـەکان'],['edit','دەستکاریکردنی CV'],['delete','سڕینەوەی CV'],['print','چاپکردن'],['projects','ناردن بۆ پڕۆژە'],['stats','بینینی ئامار'],['inbox','دروستکردنی لینکی CV']];
@@ -292,7 +294,7 @@ let actx=null,mute=false;try{mute=localStorage.getItem('is-mute')==='1'}catch{}
 function beep(f=520,t=.09){if(mute)return;try{actx??=new AudioContext;actx.resume();const o=actx.createOscillator(),g=actx.createGain(),n=actx.currentTime;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*1.6,n+t);g.gain.setValueAtTime(.07,n);g.gain.exponentialRampToValueAtTime(.001,n+t);o.connect(g).connect(actx.destination);o.start(n);o.stop(n+t)}catch{}}
 function go(p,id){page=p;editing=id||null;shown=40;draw();scrollTo(0,0)}
 let listsAt=0,sharesAt=0;
-function navBar(){$('#nav').innerHTML=PAGES.filter(([k])=>k==='new'?can('add'):allowed(k)).map(([k,t])=>`<button data-go="${k}" class="${k===page?'on':''}">${t}${k==='info'&&unseen()?` (${unseen()})`:k==='share'&&newAnswers().length?` (${newAnswers().length})`:''}</button>`).join('');}
+function navBar(){$('#nav').innerHTML=PAGES.filter(([k])=>k==='new'?can('add'):k==='dups'?page==='dups'||dupCount()>0:allowed(k)).map(([k,t])=>`<button data-go="${k}" class="${k===page?'on':''}">${t}${k==='info'&&unseen()?` (${unseen()})`:k==='share'&&newAnswers().length?` (${newAnswers().length})`:k==='dups'&&dupCount()?` (${dupCount()})`:''}</button>`).join('');}
 function draw(){
  document.body.classList.toggle('adm',!!me&&page==='admin');$('#who').hidden=!me;
  $('#hb').hidden=true;
@@ -302,7 +304,7 @@ function draw(){
  navBar();
  $('#hb').hidden=page==='home';
  V.oninput=V.onchange=V.onclick=null;V.classList.remove('in');void V.offsetWidth;V.classList.add('in');
- ({home,links,share,log,new:form,list,projects,stats,admin,info,inbox})[page]();
+ ({home,links,share,log,dups,new:form,list,projects,stats,admin,info,inbox})[page]();
  if(!offline&&page==='share'&&editing!=='new'&&Date.now()-sharesAt>5000){sharesAt=Date.now();freshShares()}
  if(!offline&&page==='new'&&Date.now()-listsAt>5000){listsAt=Date.now();freshLists().catch(console.error)}
  if(!offline&&page!=='new'&&Date.now()-loadedAt>30000){loadedAt=Date.now();const p=page;loadAll().then(ch=>{if(ch&&page===p&&!['new','admin','info','links','share','log'].includes(p)&&!(p==='projects'&&$('#send input')?.value))draw()}).catch(console.error)}}
@@ -468,8 +470,53 @@ function log(){V.innerHTML=`<div class="card"><h2>🕘 تۆماری گۆڕانک
  $('#ha').onchange=e=>{histF.act=e.target.value;run()};$('#hu').onchange=e=>{histF.user=e.target.value;run()};
  listUsers().then(l=>{const s=$('#hu');if(s)s.insertAdjacentHTML('beforeend',l.map(u=>`<option value="${esc(u.user_id)}" ${histF.user===u.user_id?'selected':''}>${esc(u.name)}</option>`).join(''))}).catch(console.error)}
 
+/* the same person entered twice: only reported, never blocked or removed by itself */
+const nameKeys=new WeakMap();
+// spelling differences (Kurdish/Arabic letters, written or unwritten vowels) must not hide a match
+const foldName=s=>norm(s).replace(/[\u064B-\u065F\u0670\u0640\u200b-\u200f]/g,'').replace(/[^\p{L}\s]/gu,' ').split(/\s+/).filter(Boolean).map(w=>w.replace(/ئ[ەهاآ]?|[أإآ]/g,'ا').replace(/ى|ێ|ي/g,'ی').replace(/ڵ/g,'ل').replace(/ڕ/g,'ر').replace(/ۆ|ؤ/g,'و').replace(/(?!^)[وەهة]/g,'').replace(/^ە/,'ا')||w);
+const nameOf=r=>{let k=nameKeys.get(r);if(!k){const n=foldName(r.name),p=[...new Set([r.phone1,r.phone2].map(v=>intl(v)||digits(v).replace(/\D/g,'')).filter(v=>v.length>6))];nameKeys.set(r,k={n,p,a:foldName(r.address).join(' ')})}return k};
+const sameBirth=(a,b)=>!!a.birth&&!!b.birth&&(a.birth===b.birth||((a.birth.length===4||b.birth.length===4)&&a.birth.slice(0,4)===b.birth.slice(0,4)));
+/* 2 = most likely the same person, 1 = same full name but other details differ, 0 = different */
+function samePerson(a,b){const x=nameOf(a),y=nameOf(b),n=Math.min(x.n.length,y.n.length,3),name=n>=2&&x.n.slice(0,n).join(' ')===y.n.slice(0,n).join(' ');
+ const phone=x.p.some(p=>y.p.includes(p)),birth=sameBirth(a,b);
+ if(name&&(phone||birth))return 2;
+ if(phone&&birth&&x.n[0]===y.n[0])return 2;
+ return name&&(n===3||(x.a&&x.a===y.a))?1:0}
+const pairKey=(a,b)=>[a.id,b.id].sort().join('|');
+let dupMemo=null;
+const dupMark=()=>topVer+'/'+(cfg.dupOk||[]).join(),dupFresh=()=>dupMemo&&dupMemo.mk===dupMark()&&dupMemo.r===rows&&dupMemo.n===rows.length;
+// the comparison runs in small steps after the page is shown, so opening the site stays fast
+let dupBusy=false;
+async function dupJob(){if(dupBusy)return;dupBusy=true;try{const l=live();for(let i=0;i<l.length;i++){nameOf(l[i]);if(i%200===199)await new Promise(a=>setTimeout(a,0))}findDups();if($('#dupbox'))$('#dupbox').innerHTML=dupCard();navBar()}catch(e){console.error(e)}finally{dupBusy=false}}
+function dupNow(){if(!boss()||offline)return null;if(dupFresh())return dupMemo;if(rows.length)setTimeout(dupJob,60);return null}
+function findDups(){if(dupFresh())return dupMemo;const mk=dupMark(),l=live(),ok=new Set(cfg.dupOk||[]),names=new Map(),phones=new Map(),out=[],seen=new Set(),put=(m,k,r)=>{const g=m.get(k);if(g)g.push(r);else m.set(k,[r])};
+ const two=new Set(l.map(nameOf).filter(k=>k.n.length===2).map(k=>k.n.join(' ')));
+ for(const r of l){const k=nameOf(r),h=k.n[0]+' '+k.n[1];if(k.n.length>2)put(names,h+' '+k.n[2],r);if(k.n.length>1&&two.has(h))put(names,h,r);for(const p of k.p)put(phones,p,r)}
+ // a number on more than 15 CVs is a filler, not a family; of a very common name only the newest 30 are compared
+ for(const [p,g] of phones)if(g.length>15)phones.delete(p);for(const [k,g] of names)if(g.length>30)names.set(k,g.sort((a,b)=>a.num-b.num).slice(-30));
+ for(const m of [names,phones])for(const g of m.values())if(g.length>1)for(let i=0;i<g.length;i++)for(let j=i+1;j<g.length;j++){const k=pairKey(g[i],g[j]);if(seen.has(k))continue;const s=samePerson(g[i],g[j]);if(!s)continue;seen.add(k);if(!ok.has(k)){const [a,b]=[g[i],g[j]].sort((x,y)=>x.num-y.num);out.push({k,s,a,b})}}
+ const fam=[],used=new Set(),fine=[...ok].filter(x=>x.startsWith('p|')).map(x=>new Set(x.split('|').slice(1)));for(const [p,g] of phones){if(g.length<2)continue;const k='p|'+g.map(r=>r.id).sort().join('|');if(used.has(k)||fine.some(f=>g.every(r=>f.has(r.id))))continue;used.add(k);
+  let other=false;for(let i=0;i<g.length&&!other;i++)for(let j=i+1;j<g.length&&!other;j++)other=!seen.has(pairKey(g[i],g[j]));if(other)fam.push({k,p,g})}
+ out.sort((x,y)=>y.s-x.s||y.b.num-x.b.num);return dupMemo={same:out,fam,mk,r:rows,n:rows.length}}
+const dupCount=()=>{const d=dupNow();return d?d.same.length+d.fam.length:0};
+async function acceptDup(k){const c=await api('/rest/v1/settings?select=data&id=eq.main');setCfg(c[0]?.data);const ids=new Set(rows.map(r=>r.id));
+ cfg.dupOk=[...new Set([...(cfg.dupOk||[]).filter(x=>x.split('|').filter(i=>ids.has(i)).length>1),k])];await saveCfg()}
+function dupCard(){const d=dupNow();if(!d)return'';const a=d.same.filter(x=>x.s===2).length,b=d.same.length-a,f=d.fam.length;
+ return a+b+f?`<button type="button" class="card note-card dupc" id="dupc" data-go="dups"><h2>👥 لەوانەیە دووبارە بن</h2>${a?`<p>🔴 ${a} — وا دیارە هەمان کەس بێت</p>`:''}${b?`<p>🟡 ${b} — هەمان ناو، زانیاری جیاواز</p>`:''}${f?`<p>📞 ${f} — هەمان ژمارەی مۆبایل، کەسی جیاواز</p>`:''}<span class="btn">سەیرکردن</span></button>`:''}
+function dups(){const d=findDups(),mark=ok=>ok?'<i class="eq">✔ یەکن</i>':'<i class="ne">≠ جیاوازن</i>';
+ const head=r=>`<button type="button" class="dh" data-open="${esc(r.id)}">${r.photo?pic(r.photo,'loading="lazy"'):'<div class="ph">👤</div>'}<span class="idb">${cid(r)}</span><b>${esc(r.name)}</b></button>`;
+ const pair=({k,s,a,b})=>{const x=nameOf(a),y=nameOf(b),v=t=>esc(t||'—'),ph=r=>[r.phone1,r.phone2].filter(Boolean).map(p=>`<bdi dir="ltr">${esc(p)}</bdi>`).join('<br>')||'—',bd=r=>r.birth?esc(dmy(r.birth))+(age(r)!==null?`<br>${age(r)} ساڵ`:''):'—';
+  const row=(t,p,q,ok)=>`<tr><th colspan="2">${t} ${p==='—'||q==='—'?'':mark(ok)}</th></tr><tr><td>${p}</td><td>${q}</td></tr>`;
+  return`<div class="card dup s${s}" data-k="${esc(k)}"><h2>${s===2?'🔴 وا دیارە هەمان کەس بێت':'🟡 هەمان ناو — لەوانەیە کەسێکی تر بێت'}</h2><div class="d2">${head(a)}${head(b)}</div>
+  <table class="dt">${row('تەمەن',bd(a),bd(b),sameBirth(a,b))}${row('مۆبایل',ph(a),ph(b),x.p.some(p=>y.p.includes(p)))}${row('شوێن',v(a.address),v(b.address),x.a===y.a)}${row('تۆمارکراوە',v(dmy(a.regdate))+(by[a.id]?'<br>✍️ '+esc(by[a.id]):''),v(dmy(b.regdate))+(by[b.id]?'<br>✍️ '+esc(by[b.id]):''),true).replace(/<i class="eq">.*?<\/i>/,'')}${a.project||b.project?row('پڕۆژە',v(a.project),v(b.project),a.project===b.project):''}</table>
+  <div class="row"><button type="button" class="btn" data-keep>✔ هەردووکیان بهێڵەوە</button></div><div class="row"><button type="button" class="btn red" data-rm="${esc(a.id)}">🗑 ${cid(a)}</button><button type="button" class="btn red" data-rm="${esc(b.id)}">🗑 ${cid(b)}</button></div></div>`};
+ const fam=({k,p,g})=>`<div class="card dup" data-k="${esc(k)}"><h2>📞 هەمان ژمارە: <bdi dir="ltr">${esc(p.startsWith('964')?'0'+p.slice(3):p)}</bdi></h2><p>لەوانەیە برا بن یان ژمارەی باوکیان بێت.</p>${g.map(r=>`<button type="button" class="item" data-open="${esc(r.id)}" style="margin-top:8px;width:100%">${r.photo?pic(r.photo,'loading="lazy"'):'<div class="ph">👤</div>'}<div><b><span class="idb">${cid(r)}</span> ${esc(r.name)}</b><span>${esc([age(r)!==null?age(r)+' ساڵ':'',r.address].filter(Boolean).join(' · '))}</span></div></button>`).join('')}<div class="row"><button type="button" class="btn" data-keep>✔ بینیم، ئاساییە</button></div></div>`;
+ V.innerHTML=d.same.length+d.fam.length?`<div class="card"><h2>👥 دووبارەکان</h2><p>هیچ شتێک خۆی ناسڕێتەوە. بەراوردیان بکە و خۆت بڕیار بدە.</p></div>${d.same.slice(0,30).map(pair).join('')}${d.fam.slice(0,30).map(fam).join('')}`:'<div class="card" style="text-align:center">✔ هیچ کەسێکی دووبارە نییە</div>';
+ V.querySelectorAll('[data-keep]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await acceptDup(b.closest('[data-k]').dataset.k);dupMemo=null;toast('هێڵرایەوە ✔');draw()}catch(x){b.disabled=false;fail(x)}});
+ V.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{const r=rows.find(x=>x.id===b.dataset.rm);if(!r||!await ask(cid(r)+' — '+r.name+(r.project?' (ئێستا لە پڕۆژەی '+r.project+')':'')+' بچێتە سەبەتەی سڕاوەکان؟ دەتوانیت دواتر بیگەڕێنیتەوە.'))return;try{await save({...r,deleted:true});dupMemo=null;toast('چووە سەبەتە ✔');draw()}catch(x){fail(x)}})}
+
 function home(){const t=(k,i,l)=>allowed(k)&&(k!=='new'||can('add'))?`<button class="tile" data-go="${k}"><b>${i}</b>${l}</button>`:'';
- V.innerHTML=`${answerCard()}${newCard()}${notes().length?`<div class="card note-card"><h2>🔔 ئاگاداری${unseen()?` <span class="tag new">${unseen()} نوێ</span>`:''}</h2>${noteHtml(notes()[0])}${notes().length>1?'<div class="row"><button class="btn alt" data-go="info">هەموو ئاگادارییەکان</button></div>':''}</div>`:''}<div class="card hero"><div class="logo3d big"><img src="${LOGO}" alt="Intense Security"></div><h2 style="border:0">بەخێربێیت ${esc(me.name)}</h2>
+ V.innerHTML=`${answerCard()}${newCard()}<div id="dupbox">${dupCard()}</div>${notes().length?`<div class="card note-card"><h2>🔔 ئاگاداری${unseen()?` <span class="tag new">${unseen()} نوێ</span>`:''}</h2>${noteHtml(notes()[0])}${notes().length>1?'<div class="row"><button class="btn alt" data-go="info">هەموو ئاگادارییەکان</button></div>':''}</div>`:''}<div class="card hero"><div class="logo3d big"><img src="${LOGO}" alt="Intense Security"></div><h2 style="border:0">بەخێربێیت ${esc(me.name)}</h2>
  ${can('view')&&!offline?'<form id="find" class="row"><input name="id" inputmode="numeric" placeholder="🔎 ID بنووسە، نموونە: 25" style="flex:1" required><button class="btn">بیدۆزەرەوە</button></form>':''}</div>
  ${mine().length?`<div class="card" id="wait"><h2>⏳ چاوەڕێی ناردن (${mine().length})</h2><p>لەم مۆبایلە پاشەکەوت کراون. ئەپەکە مەسڕەوە تا دەنێردرێن.</p>${mine().map(x=>`<div class="row"><span style="flex:1">${esc(x.data.name)}${x.err?` <span class="warn">${esc(x.err)}</span>`:''}</span><button class="btn red" data-qx="${esc(x.id)}">✕</button></div>`).join('')}<div class="row"><button class="btn" id="qs">ئێستا بنێرە</button></div></div>`:''}
  <div class="tiles">${t('new','＋','تۆمارکردنی CV')}${t('list',live().length,'بینینی CVـەکان')}${t('projects','🏢','پڕۆژەکان')}${t('stats','📊','ئامار')}${t('admin','🔐','بەڕێوەبەر')}${t('log','🕘','تۆماری گۆڕانکاری')}${t('info','🔔','ئاگادارییەکان')}${t('share','📤','ناردن بۆ هەڵبژاردن')}${t('links','🔗','لینکی CV')}${t('inbox',apps.length,'داواکارییە نوێیەکان')}</div>`;
@@ -510,7 +557,7 @@ function form(){
  const f=V.querySelector('form');
  if(ap)$('#no-app').onclick=async()=>{if(await ask('ئەم داواکارییە بسڕدرێتەوە؟'))try{await dropApp(ap.id);go('inbox')}catch(x){fail(x)}};
  f.oninput=()=>f.dataset.t=1;
- f.onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;b.textContent='⏳ …';
+ f.onsubmit=async e=>{e.preventDefault();const b=e.submitter,bl=b.textContent;b.disabled=true;b.textContent='⏳ …';
   try{const n={...r,id:r.id||newId(),num:r.num||(APPLY||!ap?0:await freshNum()),extra:{...r.extra}};
    fields.forEach(([k,,t])=>n[k]=t==='dob'?dobValue(f.elements,k):t==='check'?f.elements[k].checked:f.elements[k].value.trim());
    xs.forEach(x=>n.extra[x.name]=f.elements['x'+x.i].value.trim());
@@ -518,13 +565,14 @@ function form(){
     if(photo&&withPhoto)try{await api('/storage/v1/object/photos/apply/'+TOKEN+'.jpg',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:toBlob(photo)})}catch(x){if(!/exist|duplicate/i.test(x.message))throw x}
     await rpc('submit_invite',{t:TOKEN,p:a});
     V.innerHTML='<div class="card" style="text-align:center"><h2 style="border:0">✔ CVـەکەت گەیشت</h2><p>سوپاس. ئەم لینکە ئیتر کار ناکات.</p></div>';return}
-   const dup=n.phone1&&live().find(x=>x.id!==n.id&&x.phone1&&digits(x.phone1).replace(/\D/g,'')===digits(n.phone1).replace(/\D/g,''));
-   if(dup&&!await ask('ئەم ژمارە مۆبایلە پێشتر بۆ «'+dup.name+'» تۆمارکراوە. هەر تۆماری بکەم؟')){b.disabled=false;return}
+   const dup=old&&old.name===n.name?null:live().find(x=>x.id!==n.id&&samePerson(x,n)===2&&!(cfg.dupOk||[]).includes(pairKey(x,n)));
+   if(dup&&!await ask('ئەم کەسە لەوانەیە پێشتر تۆمار کرابێت: '+[cid(dup),dup.name,age(dup)!==null?age(dup)+' ساڵ':'',dup.phone1,dup.address].filter(Boolean).join('، ')+'. هەر تۆماری بکەم؟')){b.disabled=false;b.textContent=bl;return}
+   const keep=()=>dup&&boss()?acceptDup(pairKey(dup,n)).catch(console.error):0;
    if(!old&&!ap){const {num,photo:_,...data}=n,x={id:n.id,uid:me.uid,at:Date.now(),path:'cv/'+uid()+'.jpg',photo,data};let done;
     try{if(offline)throw Object.assign(new Error('offline'),{net:true});done=await sendItem(x)}
     catch(e){if(!e.net)throw e;await enqueue(x);beep(600,.18);toast('📴 لەم مۆبایلە پاشەکەوت کرا. کە ئینتەرنێت هات دەنێردرێت');go('home');return}
-    beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));go(can('view')?'list':'home');return}
-   n.photo=photo?await keepPhoto(photo):'';let done;try{done=await save(n)}catch(x){if(!x.net&&n.photo!==r.photo)dropPhoto(n.photo);throw x}if(old&&r.photo&&r.photo!==n.photo)dropPhoto(r.photo);if(ap)await dropApp(ap.id);beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));go(ap?'inbox':can('view')?'list':'home')}catch(x){fail(x);b.disabled=false}};
+    await keep();beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));go(can('view')?'list':'home');return}
+   n.photo=photo?await keepPhoto(photo):'';let done;try{done=await save(n)}catch(x){if(!x.net&&n.photo!==r.photo)dropPhoto(n.photo);throw x}if(old&&r.photo&&r.photo!==n.photo)dropPhoto(r.photo);if(ap)await dropApp(ap.id);await keep();beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));go(ap?'inbox':can('view')?'list':'home')}catch(x){fail(x);b.disabled=false;b.textContent=bl}};
  if($('#del'))$('#del').onclick=()=>trashIt(old);
  if($('#print'))$('#print').onclick=()=>printCV(old)}
 async function printCV(r){

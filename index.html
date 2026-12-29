@@ -303,7 +303,7 @@ function draw(){
  if(!allowed(page))page='home';
  $('#who').textContent=(boss()?'👑 ':'👤 ')+me.name+' · چوونەدەرەوە';
  navBar();
- $('#hb').hidden=page==='home';
+ $('#hb').hidden=page==='home'||(page==='new'&&!editing);
  V.oninput=V.onchange=V.onclick=null;V.classList.remove('in');void V.offsetWidth;V.classList.add('in');
  ({home,links,share,log,dups,new:form,list,projects,stats,admin,info,inbox})[page]();
  if(!offline&&page==='share'&&editing!=='new'&&Date.now()-sharesAt>5000){sharesAt=Date.now();freshShares()}
@@ -599,7 +599,7 @@ function form(){
  V.innerHTML=`${old?placeCard(r):''}<form class="card" autocomplete="off"><h2>${old?'<span class="idb">'+cid(r)+'</span>'+(boss()?' <small>تۆمارکەر: '+esc(by[r.id]||'—')+'</small>':''):'فۆڕمی ناونووسکردن بۆ دامەزراندن'}</h2>${old?contact(r):''}
  <div class="row" ${withPhoto?'':'hidden'}>${pic(photo,'class="photo" id="pv"')}<label>وێنە (3×4)<input type="file" id="file" accept="image/*"></label><b id="size" dir="auto"></b></div>
  <div class="grid" style="margin-top:12px">${fields.map(f=>input(f,r[f[0]])).join('')}${xs.map(x=>input(['x'+x.i,esc(x.name),x.type,'x'+x.i],r.extra?.[x.name])).join('')}</div>
- <div class="row"><button class="btn">✔ ${APPLY?'ناردن':'تۆمارکردن'}</button>${ap?'<button type="button" class="btn red" id="no-app">ڕەتکردنەوە</button>':''}${old&&can('print')?'<button type="button" class="btn alt" id="print">چاپکردن</button>':''}${old&&can('delete')?'<button type="button" class="btn red" id="del">سڕینەوە</button>':''}${APPLY?'':`<button type="button" class="btn alt" data-go="${old?'list':ap?'inbox':'home'}">گەڕانەوە</button>`}</div></form>${old?histCard(r):''}`;
+ <div class="row"><button class="btn">✔ ${APPLY?'ناردن':'تۆمارکردن'}</button>${ap?'<button type="button" class="btn red" id="no-app">ڕەتکردنەوە</button>':''}${old&&can('print')?'<button type="button" class="btn alt" id="print">چاپکردن</button>':''}${old&&can('delete')?'<button type="button" class="btn red" id="del">سڕینەوە</button>':''}${old||ap?`<button type="button" class="btn alt" data-go="${old?'list':'inbox'}">گەڕانەوە</button>`:''}</div>${APPLY||old||ap?'':'<div class="row" style="margin-top:28px"><button type="button" class="btn red" data-go="home" style="width:100%">✖ ئەگەر تۆماری ناکەیت، گەڕانەوە بۆ سەرەکی</button></div>'}</form>${old?histCard(r):''}`;
  $('#file').onchange=async e=>{try{photo=await shrink(e.target.files[0]);$('#pv').src=photo;$('#size').textContent='وێنە بچووک کرایەوە بۆ '+Math.round(toBlob(photo).size/1024)+' کیلۆبایت'}catch{toast('ئەم وێنەیە ناخوێنرێتەوە')}};
  const f=V.querySelector('form');if(old)placeWire(r);
  if(ap)$('#no-app').onclick=async()=>{if(await ask('ئەم داواکارییە بسڕدرێتەوە؟'))try{await dropApp(ap.id);go('inbox')}catch(x){fail(x)}};

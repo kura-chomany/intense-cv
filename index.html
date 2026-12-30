@@ -171,7 +171,7 @@ const fail=e=>{console.error(e);toast(ERRORS[e&&e.message]||'سەرکەوتوو 
 
 /* storage: Supabase REST */
 let ses=null;try{ses=JSON.parse(localStorage.getItem('is-ses'))}catch{}
-function keepSes(x){ses=x;try{x?localStorage.setItem('is-ses',JSON.stringify(x)):localStorage.removeItem('is-ses')}catch{}}
+function keepSes(x){ses=x;if(!x)wipePhotos();try{x?localStorage.setItem('is-ses',JSON.stringify(x)):localStorage.removeItem('is-ses')}catch{}}
 async function net(u,o){let r;try{r=await fetch(u,{...o,signal:AbortSignal.timeout?.(40000)})}catch{throw Object.assign(new Error('offline'),{net:true})}
  if(r.status>=502)throw Object.assign(new Error('offline'),{net:true});return r}
 async function auth(type,body){const r=await net(SB_URL+'/auth/v1/token?grant_type='+type,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -182,22 +182,51 @@ async function api(path,{method='GET',body,headers={},raw}={}){
  if(ses&&!APPLY&&Date.now()>ses.until){renewing??=auth('refresh_token',{refresh_token:ses.refresh}).finally(()=>renewing=null);await renewing}
  const h={apikey:SB_KEY,...headers};if(ses&&!APPLY)h.Authorization='Bearer '+ses.token;
  if(body&&!(body instanceof Blob)){h['Content-Type']='application/json';body=JSON.stringify(body)}
- const r=await net(SB_URL+path,{method,headers:h,body});
+ const r=await net(SB_URL+path,{method,headers:h,body,cache:raw?'no-store':undefined});
  if(!r.ok){const d=await r.json().catch(()=>({}));throw Object.assign(new Error(d.message||d.error||('HTTP '+r.status)),{status:r.status,code:d.code})}
- if(raw)return r.blob();const t=await r.text();return t?JSON.parse(t):null}
+ if(raw)return r.blob().catch(()=>{throw Object.assign(new Error('offline'),{net:true})});const t=await r.text();return t?JSON.parse(t):null}
 const rpc=(f,a={})=>api('/rest/v1/rpc/'+f,{method:'POST',body:a});
 async function all(table,order){const get=o=>api(`/rest/v1/${table}?select=*&order=${order}&limit=1000&offset=${o}`),out=await get(0);
  for(let more=out.length===1000;more;){const n=out.length,ds=await Promise.all([0,1,2,3].map(i=>get(n+i*1000)));for(const d of ds){out.push(...d);if(d.length<1000){more=false;break}}}return out}
-/* photos: only the ones on screen get a link; links renew themselves */
-const signed={},SIGN_MS=11*36e5;
+/* photos: each one is downloaded once, when it comes on screen, and then kept on this device in the site's own
+   storage (never in the phone's gallery). Signing out empties that storage; the originals stay on the server.
+   If the device cannot keep them or a download fails, a temporary link shows the photo as before. */
+const signed={},SIGN_MS=11*36e5,PHC='is-photos',PHMAX=1000,phUrl=new Map(),phMiss=new Set(),phBusy=new Set(),phWant=[],phBad={},phSlow={};
+const phBox=async()=>{try{return await caches.open(PHC)}catch{return null}},phKey=p=>new URL('photo/'+p,location.href).href;
 async function sign(paths){paths=[...new Set(paths)].filter(p=>p&&!p.startsWith('data:')&&!src(p));
  for(let i=0;i<paths.length;i+=100){const d=await api('/storage/v1/object/sign/photos',{method:'POST',body:{expiresIn:43200,paths:paths.slice(i,i+100)}});d.forEach(x=>{if(x.signedURL)signed[x.path]={u:SB_URL+'/storage/v1'+x.signedURL,t:Date.now()}})}}
 const pic=(p,attrs='')=>`<img alt="" ${attrs} ${p?`data-ph="${esc(p)}"`:''} ${src(p)?`src="${esc(src(p))}"`:''}>`;
-async function fillPhotos(){const im=[...V.querySelectorAll('img[data-ph]:not([src])')];if(!im.length)return;
- try{await sign(im.map(i=>i.dataset.ph))}catch(e){console.error(e);if(!fillPhotos.t)fillPhotos.t=setTimeout(()=>{fillPhotos.t=0;fillPhotos()},4000);return}
- im.forEach(i=>{const u=src(i.dataset.ph);if(u&&!i.getAttribute('src'))i.src=u})}
+const noSrc=()=>[...V.querySelectorAll('img[data-ph]:not([src])')];
+const phSet=p=>{const u=src(p);if(u)for(const i of noSrc())if(i.dataset.ph===p)i.src=u};
+function phShow(p,b){if(!phUrl.has(p)){phUrl.set(p,URL.createObjectURL(b));
+  if(phUrl.size>300){const on=new Set([...document.images].map(i=>i.src));for(const [k,u] of phUrl){if(phUrl.size<=300)break;if(k!==p&&!on.has(u)){URL.revokeObjectURL(u);phUrl.delete(k)}}}}
+ phSet(p)}
+async function phSaved(p){if(phMiss.has(p))return null;try{const h=await(await phBox())?.match(phKey(p)),b=h&&await h.blob();if(b?.size)return b}catch(e){console.error(e)}phMiss.add(p);return null}
+async function phKeep(p,b){if(!ses||APPLY)return;try{const c=await phBox();if(c){await c.put(phKey(p),new Response(b,{headers:{'Content-Type':b.type}}));phMiss.delete(p)}}catch(e){console.error(e)}}
+async function photoBlob(p,keep){const old=await phSaved(p);if(old)return old;
+ const b=await fetchPhoto(p);if(!b.size||!/^image\//.test(b.type))throw new Error('not a photo');if(keep)phKeep(p,b);return b}
+const phNew=(p,b)=>{phShow(p,b);if(can('view'))phKeep(p,b)}; // just taken here: no need to download it again
+function forgetPhoto(p){delete signed[p];phMiss.add(p);const u=phUrl.get(p);if(u){phUrl.delete(p);URL.revokeObjectURL(u)}phBox().then(c=>c?.delete(phKey(p))).catch(console.error)}
+async function wipePhotos(){for(const u of phUrl.values())URL.revokeObjectURL(u);phUrl.clear();phFiles.clear();try{await caches.delete(PHC)}catch{}}
+// photos that no CV uses any more leave the device; beyond the limit the oldest CVs' photos go first
+async function tidyPhotos(){try{const c=await phBox();if(!c)return;const use=new Map([...rows,...apps].filter(r=>r.photo).map(r=>[phKey(r.photo),r.num||1e9])),k=(await c.keys()).map(x=>x.url),ok=k.filter(u=>use.has(u)).sort((a,b)=>use.get(b)-use.get(a));
+ await Promise.all([...k.filter(u=>!use.has(u)),...ok.slice(PHMAX)].map(u=>c.delete(u)))}catch(e){console.error(e)}}
+const phLater=()=>{if(!fillPhotos.t)fillPhotos.t=setTimeout(()=>{fillPhotos.t=0;fillPhotos()},4000)};
+async function onePhoto(p){if(src(p))return phSet(p);phBusy.add(p);
+ try{phShow(p,await photoBlob(p,true))}
+ catch(e){console.error(e);if(e.net){phWant.length=0;phSlow[p]=(phSlow[p]||0)+1}else phBad[p]=(phBad[p]||0)+1;
+  if(!e.net||phSlow[p]>1)try{await sign([p])}catch(x){console.error(x)}
+  phSet(p);phLater()}
+ finally{phBusy.delete(p)}}
+let phRun=0;
+function getPhotos(l){for(const i of l){const p=i.dataset.ph;if(!phWant.includes(p)&&!phBusy.has(p))phWant.push(p)}
+ while(phRun<6&&phWant.length){phRun++;(async()=>{while(phWant.length)await onePhoto(phWant.shift())})().finally(()=>phRun--)}}
+const phEye='IntersectionObserver'in window?new IntersectionObserver(es=>{const l=es.filter(e=>e.isIntersecting).map(e=>e.target);l.forEach(i=>phEye.unobserve(i));getPhotos(l)},{rootMargin:'600px 0px'}):null;
+async function fillPhotos(){const im=noSrc();if(!im.length)return;
+ await Promise.all([...new Set(im.map(i=>i.dataset.ph))].filter(p=>!src(p)).map(async p=>{const b=await phSaved(p);if(b)phShow(p,b)}));
+ for(const i of noSrc()){const p=i.dataset.ph,u=src(p);if(u)i.src=u;else if((phBad[p]||0)<3)phEye?phEye.observe(i):getPhotos([i])}}
 new MutationObserver(fillPhotos).observe(V,{childList:true,subtree:true});
-V.addEventListener('error',e=>{const i=e.target,p=i.dataset?.ph;if(!p||i.dataset.again||!/^http/.test(i.getAttribute('src')||''))return;i.dataset.again=1;delete signed[p];i.removeAttribute('src');setTimeout(fillPhotos,800)},true);
+V.addEventListener('error',e=>{const i=e.target,p=i.dataset?.ph;if(!p||i.dataset.again||!/^(http|blob:)/.test(i.getAttribute('src')||''))return;i.dataset.again=1;forgetPhoto(p);i.removeAttribute('src');setTimeout(fillPhotos,800)},true);
 /* first load reads everything; later ones only what changed. Returns true when something is new */
 let vers={},topVer=0,topLog=0,fullNext=false;
 const stateSig=()=>JSON.stringify([me,cfg,apps,invites,shares,shareItems]);
@@ -212,7 +241,7 @@ async function loadAll(){
  for(const x of cv){topVer=Math.max(topVer,x.ver||0);if(!full&&x.ver<=(vers[x.id]||0))continue;vers[x.id]=x.ver;const r={...x.data,id:x.id,num:x.num};news=true;if(!full&&at.has(x.id))rows[at.get(x.id)]=r;else rows.push(r)}
  if(!full&&(cv.length>=1000||rows.length!==n)){fullNext=true;return loadAll()}
  if(news&&!full)rows.sort((a,b)=>a.num-b.num);
- fullNext=false;loadedAt=Date.now();loaded=true;offline=false;try{localStorage.setItem('is-off',JSON.stringify({me,cfg}))}catch{}
+ fullNext=false;loadedAt=Date.now();loaded=true;offline=false;if(full)setTimeout(tidyPhotos,4000);try{localStorage.setItem('is-off',JSON.stringify({me,cfg}))}catch{}
  return news||sig!==stateSig()}
 async function loadExtra(full=true){const adm=!me||boss();
  const [lg,iv]=await Promise.all([!adm?[]:full?all('cv_log','cv_id.asc'):api('/rest/v1/cv_log?select=*&order=at.asc&limit=1000&at=gt.'+new Date(Math.max(0,topLog-60000)).toISOString()),!me||can('inbox')?all('invites','created_at.desc'):[],adm?loadShares():0]);
@@ -228,7 +257,7 @@ async function readQueue(){try{pend=await store('readonly',q=>q.getAll())}catch(
 async function enqueue(x){await store('readwrite',q=>q.put(x));navigator.storage?.persist?.().catch(()=>{});await readQueue()}
 async function dequeue(id){await store('readwrite',q=>q.delete(id));await readQueue()}
 async function sendItem(x){const d={...x.data,id:x.id,photo:''};
- if(x.photo){try{await api('/storage/v1/object/photos/'+x.path,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:toBlob(x.photo)})}catch(e){if(!/exist|duplicate/i.test(e.message))throw e}d.photo=x.path}
+ if(x.photo){const b=toBlob(x.photo);try{await api('/storage/v1/object/photos/'+x.path,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:b})}catch(e){if(!/exist|duplicate/i.test(e.message))throw e}d.photo=x.path;phNew(x.path,b)}
  const had=rows.find(r=>r.id===x.id);if(had)return had;
  d.num=await freshNum();return save(d)}
 async function flush(){if(flushing||offline||!me||!mine().length)return;flushing=true;let n=0,dup=0;
@@ -257,14 +286,14 @@ async function saveCfg(){const b=JSON.parse(cfg0),c=await api('/rest/v1/settings
  for(const k of Object.keys(cfg))if(JSON.stringify(cfg[k])!==JSON.stringify(b[k]))out[k]=cfg[k];
  out.last=Math.max(now.last||0,cfg.last||0);
  await api('/rest/v1/settings?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:{id:'main',data:out}});setCfg(out)}
-const src=p=>!p?'':p.startsWith('data:')?p:signed[p]&&Date.now()-signed[p].t<SIGN_MS?signed[p].u:'';
+const src=p=>!p?'':p.startsWith('data:')?p:phUrl.get(p)||(signed[p]&&Date.now()-signed[p].t<SIGN_MS?signed[p].u:'');
 const uid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
 async function upload(d,folder){const path=folder+'/'+uid()+'.jpg';await api('/storage/v1/object/photos/'+path,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:toBlob(d)});return path}
 const fetchPhoto=p=>api('/storage/v1/object/authenticated/photos/'+p,{raw:true});
 const toBlob=d=>{const[h,b]=d.split(',');return new Blob([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],{type:h.slice(5).split(';')[0]})};
 const toData=b=>new Promise((a,n)=>{const f=new FileReader;f.onload=()=>a(f.result);f.onerror=n;f.readAsDataURL(b)});
 // a replaced photo leaves the storage; the server refuses if any CV still uses it
-async function dropPhoto(p){if(p&&!p.startsWith('data:'))try{await api('/storage/v1/object/photos/'+p,{method:'DELETE'});delete signed[p]}catch(e){console.error(e)}}
+async function dropPhoto(p){if(p&&!p.startsWith('data:'))try{await api('/storage/v1/object/photos/'+p,{method:'DELETE'});forgetPhoto(p)}catch(e){console.error(e)}}
 async function sweepPhotos(){const k='is-sweep';try{if(Date.now()-(+localStorage.getItem(k)||0)<864e5)return;localStorage.setItem(k,Date.now())}catch{return}
  try{for(const p of await rpc('unused_photos'))await dropPhoto(p)}catch(e){console.error(e)}}
 async function keepPhoto(d){return d.startsWith('data:')?upload(d,'cv'):d}
@@ -354,7 +383,7 @@ const uname=s=>String(s).replace(/ي/g,'ی').replace(/ك/g,'ک').trim().toLowerC
 async function mailOf(n){if(/^[a-z0-9._-]+$/.test(n))return n+'@intense.local';const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(n));return'u-'+[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32)+'@intense.local'}
 async function signIn(name,pass){await auth('password',{email:await mailOf(uname(name)),password:pass})}
 async function signOut(){if((offline||mine().length)&&!await ask((mine().length?mine().length+' CV هێشتا نەنێردراوە. لەم مۆبایلە دەمێننەوە تا خۆت دووبارە دەچیتەوە ژوورەوە. ':'')+(offline?'بەبێ ئینتەرنێت ناتوانیت دووبارە بچیتەوە ژوورەوە. ':'')+'دەچیتە دەرەوە؟'))return;
- keepSes(null);try{localStorage.removeItem('is-off')}catch{}location.reload()}
+ keepSes(null);try{localStorage.removeItem('is-off')}catch{}await Promise.race([wipePhotos(),new Promise(k=>setTimeout(k,1500))]);location.reload()}
 function login(msg=''){V.innerHTML=`<form class="card login"><div class="logo3d"><img src="${LOGO}" alt="Intense Security"></div><h2>چوونەژوورەوە</h2><label>ناوی بەکارهێنەر<input name="u" required dir="ltr" autocapitalize="none"></label><label>وشەی نهێنی<input type="password" name="p" required dir="ltr"></label><p id="err">${esc(msg)}</p><button class="btn" style="width:100%">بچۆ ژوورەوە</button></form>`;
  V.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target.elements;try{await signIn(f.u.value,f.p.value);beep(440,.2);await start()}catch(x){console.error(x);beep(180,.2);$('#err').textContent=x.net?ERRORS.offline:x.status===400?'ناو یان وشەی نهێنی هەڵەیە':'پەیوەندی نەکرا: '+x.message}}}
 async function start(){const n=$('#note');n.hidden=false;n.textContent='چاوەڕێبە…';
@@ -423,7 +452,7 @@ function shareNew(){pickSel=pickSel.filter(id=>live().some(r=>r.id===id));const 
  $('#pm').onclick=()=>{max+=40;run()};bar();run();
  $('#mk').onclick=async()=>{const b=$('#mk'),ids=[...pickSel],items=[];let bad=0,done=0;b.disabled=true;b.textContent='⏳ 0 / '+ids.length;
   try{const work=async w=>{for(let i=w;i<ids.length;i+=4){const r=rows.find(x=>x.id===ids[i]),it={id:r.id};
-     if(r.photo)for(let k=0;k<2&&!it.img;k++)try{it.img=await smaller(await fetchPhoto(r.photo))}catch(e){console.error(e);if(k)bad++}
+     if(r.photo)for(let k=0;k<2&&!it.img;k++)try{it.img=await smaller(await photoBlob(r.photo))}catch(e){console.error(e);if(k)bad++}
      items[i]=it;if(b.isConnected)b.textContent='⏳ '+(++done)+' / '+ids.length}};
    await Promise.all([0,1,2,3].map(work));
    if(bad&&!await ask(bad+' وێنە نەخوێنرایەوە. لینکەکە بەبێ ئەو وێنانە دروست بکرێت؟'))throw 0;
@@ -567,7 +596,7 @@ const personText=r=>['👤 ناو: '+r.name,'🆔 '+cid(r),age(r)!==null?'🎂 �
 function supText(l,n){const p=l[0].project;if(n===undefined){const x=supsOf(l);n=x.list.length===1&&!x.missing?x.list[0].n:''}return(n?'سڵاو '+n+'،':'سڵاو،')+'\n'+(l.length>1?'ئەم '+l.length+' کارمەندەمان':'ئەم کارمەندەمان')+' بۆ «'+p+'» دیاری کردووە:\n\n'+l.map(personText).join('\n\n')+'\n\nئەگەر نەهات یان بۆ کارەکە گونجاو نەبوو، تکایە ئاگادارم بکەوە. سوپاس.'}
 const canShareFiles=()=>{try{return!!navigator.canShare&&navigator.canShare({files:[new File(['x'],'x.jpg',{type:'image/jpeg'})]})}catch{return false}};
 const phFiles=new Map();
-async function photoFile(r){if(!r.photo)return null;if(!phFiles.has(r.photo)){const b=await fetchPhoto(r.photo);phFiles.set(r.photo,new File([b],cid(r)+'.jpg',{type:'image/jpeg'}))}return phFiles.get(r.photo)}
+async function photoFile(r){if(!r.photo)return null;if(!phFiles.has(r.photo)){const b=await photoBlob(r.photo);phFiles.set(r.photo,new File([b],cid(r)+'.jpg',{type:'image/jpeg'}))}return phFiles.get(r.photo)}
 const waLink=(ph,t,label)=>`<a class="call wa" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(t)}">${label}</a>`;
 function supLinks(l){const x=supsOf(l);return x.list.map(o=>waLink(o.ph,supText(o.l,o.n),`${ic('chat')} ${o.e} ${esc(o.n||'بەرپرسی '+o.t.join(' و '))}${l.length>1?' ('+o.l.length+')':''}`)).join('')+(!x.list.length||(x.missing&&l.some(r=>r.hiredShift&&!/^O$/i.test(r.hiredShift)))?waLink('',supText(l,''),ic('chat')+(x.list.length?' کەسێکی تر':' ناردن بە واتساپ')):'')}
 function waButtons(l){const ids=l.map(r=>r.id).join(','),ph=l.some(r=>r.photo)&&canShareFiles();if(ph)l.forEach(r=>photoFile(r).catch(()=>{}));
@@ -685,11 +714,11 @@ function form(){
     try{if(offline)throw Object.assign(new Error('offline'),{net:true});done=await sendItem(x)}
     catch(e){if(!e.net)throw e;await enqueue(x);beep(600,.18);toast('📴 لەم مۆبایلە پاشەکەوت کرا. کە ئینتەرنێت هات دەنێردرێت');go('home');return}
     await keep();beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));go(can('view')?'list':'home');return}
-   n.photo=photo?await keepPhoto(photo):'';let done;try{done=await save(n)}catch(x){if(!x.net&&n.photo!==r.photo)dropPhoto(n.photo);throw x}if(old&&r.photo&&r.photo!==n.photo)dropPhoto(r.photo);if(ap)await dropApp(ap.id);await keep();beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));const to=ap?'inbox':!can('view')?'home':homeOf(done);if(from?.p===to)back();else go(to)}catch(x){fail(x);b.disabled=false;b.textContent=bl}};
+   n.photo=photo?await keepPhoto(photo):'';if(photo.startsWith('data:'))phNew(n.photo,toBlob(photo));let done;try{done=await save(n)}catch(x){if(!x.net&&n.photo!==r.photo)dropPhoto(n.photo);throw x}if(old&&r.photo&&r.photo!==n.photo)dropPhoto(r.photo);if(ap)await dropApp(ap.id);await keep();beep(880,.18);toast('تۆمارکرا ✔ — ID: '+cid(done));const to=ap?'inbox':!can('view')?'home':homeOf(done);if(from?.p===to)back();else go(to)}catch(x){fail(x);b.disabled=false;b.textContent=bl}};
  if($('#del'))$('#del').onclick=()=>trashIt(old);
  if($('#print'))$('#print').onclick=()=>printCV(old)}
 async function printCV(r){
- let pic='';try{if(r.photo)pic=r.photo.startsWith('data:')?r.photo:await toData(await fetchPhoto(r.photo))}catch{}
+ let pic='';try{if(r.photo)pic=r.photo.startsWith('data:')?r.photo:await toData(await photoBlob(r.photo))}catch{}
  const tr=[['ID',cid(r)],...FIELDS.filter(f=>!hidden(f[0])&&f[0]!=='via').map(([k,t,ty])=>[t,show(r,k,ty)]),...extras().map(x=>[x.name,r.extra?.[x.name]])].map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('');
  const html=`<!DOCTYPE html><html dir="rtl" lang="ckb"><meta charset="utf-8"><title>CV ${r.num}</title><style>body{font:14px Tahoma,sans-serif;margin:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4px 8px;text-align:right}th{width:35%;background:#f4ecd8}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}</style><header><img src="${LOGO}" height="90"><h2>CV سکیورتی بۆ دامەزراندن</h2>${pic?`<img src="${esc(pic)}" height="140">`:'<span></span>'}</header><table>${tr}</table></html>`;
  {const w=open('');if(!w){download('CV-'+r.num+'.html',html);return}w.document.write(html);w.document.close();setTimeout(()=>w.print(),400)}}
@@ -783,10 +812,10 @@ async function admin(){
  <form class="card" id="set"><h2>بژاردەکانی ناو لیستەکان</h2><p>هەر دێڕێک یەک دانە. دێڕێک بسڕەوە بۆ لابردنی.</p><div class="grid">${OPTS.map(([k,t])=>`<label>${t}<textarea name="${k}" rows="5">${esc(cfg[k].join('\n'))}</textarea></label>`).join('')}${extras().map((x,i)=>x.type==='date'?'':`<label>${esc(x.name)}<textarea name="xl${i}" rows="5" placeholder="بەتاڵ = نووسین. بژاردە بنووسە بۆ ئەوەی ببێتە لیست">${esc(x.opts.join('\n'))}</textarea></label>`).join('')}</div><div class="row"><button class="btn">پاشەکەوتکردن</button></div></form>
  <div class="card"><h2>داتابەیس و باگئەپ</h2><p>فایلی باگئەپ لە شوێنێکی پارێزراو هەڵبگرە. دوایین باگئەپ لەم مۆبایلە: <b>${lastBackup()||'هیچ'}</b></p><div class="row"><button class="btn" id="bk">${ic('down')} باگئەپی تەواو</button><button class="btn alt" id="csv">${ic('down')} Excel (CSV)</button></div>
  <div class="row"><label>${ic('up')} گەڕاندنەوەی باگئەپ (.json)<input type="file" id="rs" accept=".json"></label><label>${ic('up')} هێنانی داتای کۆن لە Access (.csv / .txt)<input type="file" id="im" accept=".csv,.txt"></label></div></div>
- <div class="card"><h2>سەبەتەی سڕاوەکان (${trash().length})</h2>${trash().map(r=>`<div class="row"><span style="flex:1">${cid(r)} ${esc(r.name)}</span><button class="btn" data-back="${esc(r.id)}">گەڕاندنەوە</button><button class="btn red" data-kill="${esc(r.id)}">سڕینەوەی هەمیشەیی</button></div>`).join('')||'بەتاڵە'}</div>`;
+ <div class="card"><h2>سەبەتەی سڕاوەکان (${trash().length})</h2>${trash().map(r=>`<div class="row"><span style="flex:1">${cid(r)} ${esc(r.name)}</span><button class="btn" data-undo="${esc(r.id)}">گەڕاندنەوە</button><button class="btn red" data-kill="${esc(r.id)}">سڕینەوەی هەمیشەیی</button></div>`).join('')||'بەتاڵە'}</div>`;
  $('#bk').onclick=backup;$('#csv').onclick=exportCSV;$('#rs').onchange=e=>restore(e.target.files[0]);$('#im').onchange=e=>importCSV(e.target.files[0]);
- V.querySelectorAll('[data-back]').forEach(b=>b.onclick=async()=>{try{await save({...rows.find(r=>r.id===b.dataset.back),deleted:false});draw()}catch(x){fail(x)}});
- V.querySelectorAll('[data-kill]').forEach(b=>b.onclick=async()=>{const r=rows.find(x=>x.id===b.dataset.kill);if(await ask('«'+r.name+'» بە یەکجاری بسڕدرێتەوە؟'))try{if(r.num>(cfg.last||0)){cfg.last=r.num;await saveCfg()}await remove(r);if(r.photo)await api('/storage/v1/object/photos/'+r.photo,{method:'DELETE'});draw()}catch(x){fail(x)}});
+ V.querySelectorAll('[data-undo]').forEach(b=>b.onclick=async()=>{try{await save({...rows.find(r=>r.id===b.dataset.undo),deleted:false});draw()}catch(x){fail(x)}});
+ V.querySelectorAll('[data-kill]').forEach(b=>b.onclick=async()=>{const r=rows.find(x=>x.id===b.dataset.kill);if(await ask('«'+r.name+'» بە یەکجاری بسڕدرێتەوە؟'))try{if(r.num>(cfg.last||0)){cfg.last=r.num;await saveCfg()}await remove(r);if(r.photo){forgetPhoto(r.photo);await api('/storage/v1/object/photos/'+r.photo,{method:'DELETE'})}draw()}catch(x){fail(x)}});
  $('#set').onsubmit=async e=>{e.preventDefault();OPTS.forEach(([k])=>cfg[k]=[...new Set(e.target.elements[k].value.split('\n').map(s=>s.trim()).filter(Boolean))]);const xs=extras();cfg.extra=xs.map((x,i)=>{const el=e.target.elements['xl'+i];if(!el)return cfg.extra[i];const o=[...new Set(el.value.split('\n').map(s=>s.replace(/[,،]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean))];return o.length?x.name+': '+o.join('، '):x.name});try{await saveCfg();beep(880,.18);toast('پاشەکەوت کرا ✔')}catch(x){fail(x)}};
  $('#au').onsubmit=async e=>{e.preventDefault();const f=e.target.elements,n=uname(f.n.value),p=f.p.value;try{await addUser(n,p,picked(e.target));toast('یوزەر زیادکرا ✔');await admin();cred(n,p)}catch(x){fail(x)}};
  $('#rn').onsubmit=async e=>{e.preventDefault();const n=uname(e.target.elements.n.value),old=me.name;try{await rpc('admin_rename',{p_old:old,p_new:n});me.name=n;Object.keys(by).forEach(k=>{if(by[k]===old)by[k]=n});toast('ناو گۆڕدرا ✔ — لەمەودوا بەم ناوە بچۆ ژوورەوە');draw()}catch(x){fail(x)}};
@@ -809,7 +838,7 @@ function cred(n,p){const box=$('#cred');if(!box)return;box.innerHTML=`<div class
 const lastBackup=()=>{try{return localStorage.getItem('is-bk')||''}catch{return''}};
 const stamp=()=>new Date().toLocaleDateString('en-CA');
 async function backup(){const b=$('#bk');b.disabled=true;let miss=0;
- try{const out=[];for(const r of rows){const c={...r};if(c.photo&&!c.photo.startsWith('data:')){try{c.photo=await toData(await fetchPhoto(c.photo))}catch{miss++}}if(by[r.id])c.by=by[r.id];out.push(c);b.textContent=out.length+' / '+rows.length}
+ try{const out=[];for(const r of rows){const c={...r};if(c.photo&&!c.photo.startsWith('data:')){try{c.photo=await toData(await photoBlob(c.photo))}catch{miss++}}if(by[r.id])c.by=by[r.id];out.push(c);b.textContent=out.length+' / '+rows.length}
   if(await download('intense-backup-'+stamp()+'.json',JSON.stringify({app:'intense-cv',v:1,cfg,rows:out}))){try{localStorage.setItem('is-bk',stamp())}catch{}toast(miss?'باگئەپ کرا، بەڵام '+miss+' وێنە نەخوێنرایەوە':'باگئەپ کرا ✔')}}
  catch(x){fail(x)}b.disabled=false;b.innerHTML=ic('down')+' باگئەپی تەواو'}
 async function restore(file){let d;try{d=JSON.parse(await file.text());if(d.app!=='intense-cv'||!Array.isArray(d.rows))throw 0}catch{return toast('ئەمە فایلی باگئەپی ئەم سیستەمە نییە')}
@@ -861,7 +890,7 @@ async function startApply(){$('#ttl').textContent='فۆڕمی ناونووسکر
  const dead=m=>V.innerHTML=`<div class="card" style="text-align:center"><h2 style="border:0">${m}</h2><p>تکایە داوای لینکێکی نوێ بکە.</p></div>`;
  try{const d=TOKEN&&await rpc('invite_info',{t:TOKEN});if(!d)return dead('ئەم لینکە پێشتر بەکارهاتووە یان کاتی بەسەرچووە');cfg={...DEF,...d.cfg,apply:d.apply};form()}catch(x){console.error(x);dead('پەیوەندی نەکرا')}}
 if(!APPLY&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(console.error);
-if(PICK)startPick();else if(APPLY)startApply();else if(ses)start();else login();
+if(PICK)startPick();else if(APPLY)startApply();else if(ses)start();else{wipePhotos();login()}
 addEventListener('hashchange',()=>location.reload());
 </script>
 </body>
